@@ -1,0 +1,14 @@
+indicador_ine,variable,etiqueta,unitat
+Renta neta media por persona,renda_neta_persona,Renda neta mitjana per persona,euros
+Renta neta media por hogar,renda_neta_llar,Renda neta mitjana per llar,euros
+Media de la renta por unidad de consumo,renda_uc_mitjana,Renda mitjana per unitat de consum,euros
+Mediana de la renta por unidad de consumo,renda_uc_mediana,Renda mediana per unitat de consum,euros
+Renta bruta media por persona,renda_bruta_persona,Renda bruta mitjana per persona,euros
+Renta bruta media por hogar,renda_bruta_llar,Renda bruta mitjana per llar,euros
+Edad media de la población,edat_mitjana,Edat mitjana,anys
+Porcentaje de población menor de 18 años,pct_menors18,% població menor de 18 anys,%
+Porcentaje de población de 65 y más años,pct_65mes,% població de 65 anys o més,%
+Tamaño medio del hogar,mida_llar,Mida mitjana de la llar,persones
+Porcentaje de hogares unipersonales,pct_llars_unipersonals,% llars unipersonals,%
+Población,poblacio,Població,persones
+Porcentaje de población española,pct_espanyola,% població espanyola,%

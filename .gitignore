@@ -1,0 +1,26 @@
+# R
+.Rhistory
+.RData
+.Rproj.user/
+.Renviron
+
+# Dades: no es publiquen (llicència / no es poden difondre)
+data/raw/
+data/processed/
+*.rds
+*.DAT
+*.dat
+
+# Sortides generades, incloses taules per secció (no difondre)
+outputs/
+
+# Informes renderitzats (la versió publicada és docs/index.html)
+reports/*.html
+reports/*_files/
+reports/.quarto/
+.quarto/
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

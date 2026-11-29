@@ -1,0 +1,575 @@
+---
+title: "On ha pujat la participació?"
+subtitle: "Avanç de les 18h a les eleccions generals de 2026 comparat amb 2023, per secció censal i dins de cada província"
+date: today
+date-format: "D/M/YYYY"
+lang: ca
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 5.5
+    fig-dpi: 150
+    df-print: kable
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+source(here::here("R", "utils.R"))
+load_project_functions()
+
+unides <- read_processed("seccions_unides")
+analisi <- read_processed("analisi_participacio_18h")
+partits <- read_reference("partits_2023.csv")
+avanc <- read_processed("avanc_2026_mesa")
+
+hora_fitxer <- format(max(avanc$data_fitxer), "%d/%m/%Y a les %H:%M")
+prov_2026 <- sort(unique(avanc$codi_prov))
+prov_falten <- read_reference("provincies.csv") |>
+  filter(!codi_prov %in% prov_2026) |>
+  pull(provincia)
+
+vars_ideol <- VARS_IDEOL
+vars_sd <- VARS_SOCIODEM
+periode_sd <- attr(read_processed("sociodem"), "periode")
+
+# Participació a les 18h per província, amb TOTES les seccions de cada any
+# (no només les comparables), restringit a les províncies amb dades 2026.
+provs <- unides |>
+  filter(codi_prov %in% prov_2026) |>
+  summarise(
+    p23 = 100 * sum(votants_avanc2_23, na.rm = TRUE) / sum(cens_23, na.rm = TRUE),
+    p26 = 100 * sum(votants_18h_26, na.rm = TRUE) /
+      sum(cens_informat_18h_26, na.rm = TRUE),
+    pf23 = 100 * sum(votants_23, na.rm = TRUE) / sum(cens_23, na.rm = TRUE),
+    cens26 = sum(cens_26, na.rm = TRUE),
+    .by = c(codi_prov, provincia, comunitat)
+  ) |>
+  mutate(dif = p26 - p23)
+
+global <- unides |>
+  filter(codi_prov %in% prov_2026) |>
+  summarise(
+    p23 = 100 * sum(votants_avanc2_23, na.rm = TRUE) / sum(cens_23, na.rm = TRUE),
+    p26 = 100 * sum(votants_18h_26, na.rm = TRUE) /
+      sum(cens_informat_18h_26, na.rm = TRUE),
+    pf23 = 100 * sum(votants_23, na.rm = TRUE) / sum(cens_23, na.rm = TRUE)
+  ) |>
+  mutate(dif = p26 - p23)
+
+q_post <- resum_quintils(analisi, "pct_votants_post18h_23", "dif_18h_rel")
+q_raw <- resum_quintils(analisi, vars_ideol, "dif_18h_rel")
+q_adj <- resum_quintils(analisi, vars_ideol, "dif_18h_adj")
+cor_raw <- correlacions(analisi, vars_ideol, "dif_18h_rel")
+cor_adj <- correlacions(analisi, vars_ideol, "dif_18h_adj")
+r_de <- function(cc, v) cc$r[cc$variable == v]
+q_sd_raw <- resum_quintils(analisi, vars_sd, "dif_18h_rel")
+q_sd_adj <- resum_quintils(analisi, vars_sd, "dif_18h_adj")
+
+gap <- function(q, v) {
+  x <- q |> filter(variable == v)
+  x$mitjana[x$quintil == 5] - x$mitjana[x$quintil == 1]
+}
+
+# Gràfic de canvi per quintil: brut vs ajustat, un panell per variable
+plot_quintils <- function(q_brut, q_ajust) {
+  qq <- bind_rows(
+    q_brut |> mutate(mesura = "Brut"),
+    q_ajust |> mutate(mesura = "Ajustat")
+  ) |>
+    mutate(mesura = factor(mesura, levels = c("Brut", "Ajustat")),
+           perfil = droplevels(perfil))
+
+  ggplot(qq, aes(quintil, mitjana, colour = mesura)) +
+    geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_line(linewidth = 0.8, position = position_dodge(width = 0.25)) +
+    geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                    size = 0.35, linewidth = 0.6,
+                    position = position_dodge(width = 0.25)) +
+    facet_wrap(~perfil, nrow = 2) +
+    scale_colour_manual(values = c(Brut = PAL$base, Ajustat = PAL$serie1), name = NULL) +
+    scale_x_continuous(breaks = 1:5,
+                       labels = c("Q1\nmenys", "Q2", "Q3", "Q4", "Q5\nmés")) +
+    labs(x = NULL, y = "pp respecte de la província") +
+    theme_informe()
+}
+
+# Taula de canvi ajustat per quintil amb el valor mitjà de la variable
+taula_quintils <- function(q, d_valor = 1, unitat = " %") {
+  q |>
+    mutate(cel = paste0(fmt_pp(mitjana, 2), " (", fmt_num(valor_mitja, d_valor),
+                        unitat, ")")) |>
+    select(Perfil = perfil, quintil, cel) |>
+    pivot_wider(names_from = quintil, values_from = cel, names_prefix = "Q") |>
+    knitr::kable(align = "lccccc")
+}
+
+# Mapa de calor província x quintil (canvi ajustat), interactiu
+heatmap_quintils <- function(vars, fitxer, titol, font = FONT_ELECCIONS) {
+  qp <- resum_quintils(analisi, vars, "dif_18h_adj",
+                       by = c("comunitat", "provincia")) |>
+    mutate(perfil = droplevels(perfil),
+           provincia = forcats::fct_rev(factor(provincia,
+                         levels = unique(provincia[order(comunitat, provincia)]))),
+           text = paste0(provincia, " · ", perfil, " · Q", quintil,
+                         "<br>Canvi ajustat: ", fmt_pp(mitjana, 2),
+                         "<br>Valor mitjà: ", fmt_num(valor_mitja),
+                         "<br>Seccions: ", n))
+
+  p <- ggplot(qp, aes(factor(quintil), provincia, fill = mitjana, text = text)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    facet_wrap(~perfil, nrow = 1) +
+    scale_fill_dif(limit = 2) +
+    scale_x_discrete(labels = paste0("Q", 1:5)) +
+    labs(x = "Quintil intraprovincial (Q1 menys → Q5 més)", y = NULL) +
+    theme_informe(base_size = 9) +
+    theme(panel.grid = element_blank())
+
+  desa_png(p, fitxer, titol,
+           subtitol = "Canvi ajustat a les 18h (pp) respecte de la província. Blau: més que la província; vermell: menys.",
+           font = font, width = 10, height = 12)
+
+  plotly::ggplotly(p, tooltip = "text") |>
+    plotly::config(displayModeBar = FALSE)
+}
+# Desviació típica (ponderada) del canvi relatiu a la província
+sd_rel <- sqrt(sum(analisi$cens_23 * analisi$dif_18h_rel^2) / sum(analisi$cens_23))
+model_ajust <- attr(analisi, "model_ajust")
+r2_within_ajust <- fixest::r2(model_ajust, "wr2")
+```
+
+::: {.callout-note appearance="simple"}
+**Dades provisionals.** L'avanç de 2026 correspon al fitxer generat el `r hora_fitxer`. No inclou `r paste(prov_falten, collapse = ", ")`, de manera que totes les comparacions es fan només amb les `r length(prov_2026)` províncies restants.
+:::
+
+## Resum
+
+- A les províncies analitzades, la participació a les 18h ha passat del **`r fmt_pct(global$p23)`** el 2023 al **`r fmt_pct(global$p26)`** el 2026 (**`r fmt_pp(global$dif)`**). Ha pujat a totes les províncies: més a `r provs |> slice_max(dif, n = 3) |> pull(provincia) |> paste(collapse = ", ")` i menys a `r provs |> slice_min(dif, n = 3) |> pull(provincia) |> paste(collapse = ", ")`.
+- Aquesta pujada **no és comparable amb una pujada de la participació final**. El 2023 les eleccions es van fer el 23 de juliol, amb un rècord de vot per correu, i el vot per correu no apareix a l'avanç de les 18h. Part del salt és, per tant, un efecte del calendari.
+- Dins de cada província, les seccions es diferencien de la mitjana provincial en `r fmt_num(sd_rel)` pp de mitjana (desviació típica). El factor que més ho explica és justament el pes del vot posterior a les 18h (o per correu) el 2023: les seccions del quintil més alt han pujat `r fmt_pp(gap(q_post, "pct_votants_post18h_23"))` respecte de les del quintil més baix. Aquest factor, la participació final de 2023 i la mida de la secció expliquen el `r fmt_num(100 * r2_within_ajust, 0)` % de la variació intraprovincial.
+- El perfil electoral hi té un pes petit. Dins de cada província, la correlació entre el vot de 2023 i el canvi ajustat és molt feble per a tots els partits (|r| ≤ `r fmt_num(max(abs(cor_adj$r)), 2)`). La relació més clara és amb **Vox**: les seccions on tenia més vot han pujat `r fmt_pp(gap(q_adj, "pct_vox_23"))` respecte de les que en tenien menys (r = `r fmt_num(r_de(cor_adj, "pct_vox_23"), 2)`). Per al **PSOE** la diferència és de `r fmt_pp(gap(q_adj, "pct_psoe_23"))`, per al **PP** de `r fmt_pp(gap(q_adj, "pct_pp_23"))` i per a les **esquerres, sense el PSOE** de `r fmt_pp(gap(q_adj, "pct_esquerres_sense_psoe_23"))`. El patró varia d'una província a una altra.
+- Pel que fa al **perfil sociodemogràfic** (INE, `r periode_sd`), en brut les seccions de més renda han pujat més (`r fmt_pp(gap(q_sd_raw, "renda_neta_persona"))` entre Q5 i Q1). Aquesta diferència desapareix en ajustar (`r fmt_pp(gap(q_sd_adj, "renda_neta_persona"))`): és l'efecte del vot per correu de l'estiu de 2023, molt més freqüent als barris rics. El gradient que més resisteix l'ajust és el de les **llars unipersonals**: les seccions on n'hi ha més han pujat menys que les que en tenen menys (diferència Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_llars_unipersonals"))`). També han pujat menys les seccions amb més **població estrangera** (`r fmt_pp(gap(q_sd_adj, "pct_estrangera"))`).
+- L'associació amb Vox **es manté quan es controla per la sociodemografia** (secció 3).
+
+## Dades i mètode
+
+**Fonts.**
+
+- *2023:* resultats oficials per mesa de les eleccions al Congrés del 23-J (Ministeri de l'Interior, fitxers `09` i `10`). El fitxer de meses inclou els votants dels dos avanços de participació (14h i 18h). Per tant, la comparació és **18h contra 18h**.
+- *2026:* avanç de participació per mesa (fitxers `mesas_PP.txt`). Cada mesa informa del cens i del percentatge de participació a les 14h i a les 18h. Els votants s'estimen com a cens × percentatge.
+- *Sociodemografia:* Atles de Distribució de Renda de les Llars de l'INE (taules 30824 i 30832), any `r periode_sd`, per secció censal. S'enllacen pel codi de secció: el `r fmt_pct(100 * mean(analisi$te_sociodem))` de les seccions analitzades tenen dades. La resta són seccions redibuixades o valors no publicats per secret estadístic.
+
+**Unitat d'anàlisi.** Les meses s'agreguen per **secció censal** (codi de 10 dígits: província, municipi, districte i secció). Una mesa no és una unitat estable entre eleccions, però la secció sí que ho és, llevat de quan es redibuixa. Es descarten les seccions:
+
+- que no existeixen els dos anys;
+- amb un canvi de cens superior al ±15 % (probable redibuixat);
+- amb menys de 100 electors.
+
+**Mesures.**
+
+| Mesura | Definició |
+|---|---|
+| Canvi a les 18h | participació 18h 2026 − participació 18h 2023 (punts percentuals) |
+| Canvi relatiu a la província | canvi de la secció − canvi agregat de la seva província |
+| Canvi ajustat | residu d'una regressió del canvi sobre el % de votants 2023 posteriors a les 18h, la participació final 2023 i el log del cens, amb efectes fixos de província (ponderada pel cens) |
+| Perfil electoral | % sobre vots vàlids el 2023 del PSOE, el PP, Vox i les esquerres sense el PSOE (vegeu la classificació) |
+| Perfil sociodemogràfic | renda neta mitjana per persona, % de població de 65 anys o més, % de població estrangera i % de llars unipersonals (INE) |
+| Quintils | calculats **dins de cada província**: Q1 són el 20 % de seccions de la província amb menys vot al grup i Q5 el 20 % amb més |
+
+```{r}
+#| label: tbl-cobertura
+#| tbl-cap: "Cobertura de l'aparellament de seccions 2023-2026 (províncies amb dades de 2026)"
+cob <- unides |>
+  filter(codi_prov %in% prov_2026) |>
+  summarise(
+    `Seccions 2023` = sum(a_2023),
+    `Seccions 2026` = sum(a_2026),
+    `Presents els dos anys` = sum(a_2023 & a_2026),
+    `Estables (cens ±15 %)` = sum(seccio_estable, na.rm = TRUE)
+  ) |>
+  mutate(`Analitzades` = nrow(analisi),
+         `% del cens 2026 analitzat` = fmt_pct(
+           100 * sum(analisi$cens_26) /
+             sum(unides$cens_26[unides$codi_prov %in% prov_2026], na.rm = TRUE)))
+knitr::kable(cob, format.args = list(big.mark = "."))
+```
+
+::: {.callout-warning collapse="true"}
+## Per què cal ajustar pel vot per correu de 2023
+
+Els avanços de participació compten els votants presencials a les meses. El vot per correu s'hi incorpora en tancar els col·legis, de manera que el 2023 una part molt gran del vot (eleccions a ple estiu) no consta a l'avanç de les 18h. Si el 2026 hi ha menys vot per correu, l'avanç de les 18h puja mecànicament, i puja més allà on el vot per correu havia estat més alt: zones de segona residència, zones urbanes amb molta mobilitat estiuenca, etc. Com que aquests llocs tenen un perfil polític determinat, comparar el canvi brut amb la ideologia barrejaria els dos efectes.
+
+Amb les dades de mesa no es pot separar el vot per correu del vot presencial entre les 18h i les 20h. Per això s'usa com a control el **% de votants de 2023 que no constaven a l'avanç de les 18h**. Quan es tinguin els resultats finals de 2026, es podrà comparar la participació final, que és la mesura definitiva.
+:::
+
+::: {.callout-note collapse="true"}
+## Classificació de partits (2023)
+
+La classificació és editable a `data/reference/partits_2023.csv`. Els grups d'esquerra són dos: el **PSOE** (amb el PSC i la resta de federacions) i les **esquerres, sense el PSOE** (Sumar i les seves confluències, ERC, Bildu, BNG, CUP, NC, Geroa Bai i partits comunistes). A la dreta, el **PP** (incloses les candidatures PP/Partit Popular de Catalunya i les Illes) i **Vox** s'analitzen per separat. La resta de dretes (Junts, PNB, UPN, PDeCAT, PAR i Falange) només entren als models, com a "altres dretes". La resta de candidatures (PACMA, CCa, candidatures provincials, etc.) són "altres". A Santa Cruz de Tenerife, el fitxer oficial de 2023 no recull cap vot a Vox, de manera que aquesta província no té quintils ni correlació per a Vox.
+
+```{r}
+#| label: tbl-partits
+partits |>
+  filter(grup != "altres") |>
+  distinct(grup, sigles) |>
+  summarise(Candidatures = paste(sort(unique(sigles)), collapse = ", "), .by = grup) |>
+  mutate(grup = factor(grup, levels = GRUPS)) |>
+  arrange(grup) |>
+  rename(Grup = grup) |>
+  knitr::kable()
+```
+:::
+
+## 1. El canvi per província
+
+```{r}
+#| label: fig-provincies
+#| fig-cap: "Participació a les 18h per província, 2023 i 2026. Ordenat pel canvi."
+#| fig-height: 9
+d <- provs |>
+  mutate(provincia = forcats::fct_reorder(provincia, dif)) |>
+  pivot_longer(c(p23, p26), names_to = "any", values_to = "part") |>
+  mutate(any = recode(any, p23 = "2023", p26 = "2026"),
+         text = paste0(provincia, "<br>", any, ": ", fmt_pct(part),
+                       "<br>Canvi: ", fmt_pp(dif)))
+
+p <- ggplot(d, aes(part, provincia)) +
+  geom_line(aes(group = provincia), colour = PAL$grid, linewidth = 1.2) +
+  geom_point(aes(colour = any, text = text), size = 2.6) +
+  geom_text(data = distinct(d, provincia, dif, part = max(d$part) + 2.5),
+            aes(label = fmt_pp(dif)), hjust = 0, size = 3, colour = PAL$text2) +
+  scale_colour_manual(values = c(`2023` = PAL$base, `2026` = PAL$serie1), name = NULL) +
+  scale_x_continuous(labels = \(x) paste0(x, " %"),
+                     expand = expansion(mult = c(0.02, 0.12))) +
+  labs(x = "Participació a les 18h", y = NULL) +
+  theme_informe()
+
+desa_png(p, "01_participacio_18h_provincies",
+         "Participació a les 18h per província, 2023 i 2026",
+         subtitol = "Ordenat pel canvi (pp). No inclou el País Basc, Ceuta ni Melilla.",
+         height = 10)
+
+plotly::ggplotly(p, tooltip = "text") |>
+  plotly::layout(legend = list(orientation = "h", y = 1.01, yanchor = "bottom", x = 0),
+                 margin = list(t = 50)) |>
+  plotly::config(displayModeBar = FALSE)
+```
+
+Les diferències entre províncies són grans (de `r fmt_pp(min(provs$dif))` a `r fmt_pp(max(provs$dif))`). Bona part es deu, probablement, a la intensitat del vot per correu de 2023 a cada territori. Per això l'anàlisi principal es fa **dins de cada província**.
+
+## 2. Dins de cada província: quines seccions han pujat més?
+
+### 2.1 El factor dominant: el vot posterior a les 18h el 2023
+
+```{r}
+#| label: fig-post18
+#| fig-cap: "Canvi a les 18h respecte de la província, segons el quintil intraprovincial de votants 2023 que no constaven a l'avanç de les 18h (correu + vot tardà). Barres: interval de confiança del 95 %."
+#| fig-height: 4
+p <- ggplot(q_post, aes(factor(quintil), mitjana)) +
+  geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+  geom_col(fill = PAL$serie1, width = 0.6) +
+  geom_errorbar(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                width = 0.15, colour = PAL$text) +
+  geom_text(aes(label = fmt_pp(mitjana),
+                vjust = ifelse(mitjana > 0, -0.8, 1.6)), size = 3.2) +
+  scale_x_discrete(labels = \(x) paste0("Q", x, ifelse(x == 1, "\nmenys", ifelse(x == 5, "\nmés", "")))) +
+  scale_y_continuous(expand = expansion(mult = 0.15)) +
+  labs(x = "Quintil de % de votants 2023 posteriors a les 18h", y = "pp respecte de la província") +
+  theme_informe()
+
+desa_png(p, "02_quintils_vot_post18h",
+         "Les seccions amb més vot per correu el 2023 són les que més pugen a les 18h",
+         subtitol = "Canvi a les 18h respecte de la província, per quintil intraprovincial de votants 2023 posteriors a les 18h (correu + vot tardà)",
+         height = 5)
+p
+```
+
+```{r}
+#| label: calc-post18
+qp1 <- filter(q_post, quintil == 1)
+qp5 <- filter(q_post, quintil == 5)
+m_post <- fixest::feols(dif_18h ~ pct_votants_post18h_23 | codi_prov, analisi,
+                        weights = ~cens_23)
+r2_post <- fixest::r2(m_post, "wr2")
+b_post <- coef(model_ajust)[["pct_votants_post18h_23"]]
+# Rang (màxim - mínim entre quintils) més gran associat a la ideologia
+rang_ideol <- q_raw |>
+  summarise(rang = max(mitjana) - min(mitjana), .by = perfil) |>
+  slice_max(rang, n = 1)
+```
+
+**Què mesura l'indicador.** Per a cada secció, és el percentatge de votants de 2023 que *no* constaven a l'avanç de les 18h: (votants finals − votants a les 18h) / votants finals. Hi entren dos grups que les dades de mesa no permeten separar:
+
+- qui va votar **per correu**, que no apareix mai a l'avanç;
+- qui va votar **en persona entre les 18h i les 20h**.
+
+Al quintil més baix de cada província, aquests votants són de mitjana el `r fmt_pct(qp1$valor_mitja)` del total; al quintil més alt, el `r fmt_pct(qp5$valor_mitja)`.
+
+**Com es llegeix el gràfic.** Cada barra és la mitjana de les seccions d'un quintil. Es mesura com a diferència respecte del canvi del conjunt de la seva província. Les seccions del Q5 han pujat a les 18h `r fmt_pp(qp5$mitjana)` per sobre de la seva província; les del Q1, `r fmt_pp(qp1$mitjana)`. Entre tots dos extrems hi ha `r fmt_pp(qp5$mitjana - qp1$mitjana)`. A igualtat de participació final i de mida, cada punt més de votants "invisibles a les 18h" el 2023 s'associa a `r fmt_num(b_post, 2)` pp més de pujada el 2026. Aquest sol factor explica el `r fmt_num(100 * r2_post, 0)` % de les diferències entre seccions d'una mateixa província.
+
+**Per què passa.** Pensem en algú que el juliol de 2023 va votar per correu i el novembre de 2026 vota en persona al matí. El 2023 no constava a l'avanç; ara sí. L'avanç de les 18h puja, doncs, encara que la participació final no canviï. I puja més allà on el 2023 es va votar més per correu: zones de renda alta, ciutats grans, llocs amb molta mobilitat d'estiu.
+
+**Què implica.**
+
+- Bona part de la pujada a les 18h, i de les diferències entre seccions, reflecteix **com i quan** es vota, no **quanta** gent vota. Que una secció pugi molt a les 18h no vol dir que la seva participació final hagi augmentat.
+- Comparar el canvi brut entre zones barreja aquest efecte amb qualsevol altre. Si les zones d'un perfil polític van votar més per correu el 2023, semblaria que s'han mobilitzat més sense que sigui així. Per això les seccions següents mostren també el canvi **ajustat**, que compara seccions amb el mateix pes de vot posterior a les 18h el 2023.
+- La distància associada a aquest factor és unes `r fmt_num((qp5$mitjana - qp1$mitjana) / rang_ideol$rang, 0)` vegades més gran que la diferència més gran entre quintils associada a la ideologia (`r fmt_pp(rang_ideol$rang)`, `r tolower(rang_ideol$perfil)`). Les conclusions sobre la ideologia s'han de llegir com a matisos petits dins d'un patró dominat pel calendari electoral.
+
+**Precaucions.**
+
+- **Part de la relació és mecànica.** La participació a les 18h de 2023 entra tant en l'indicador com en el canvi. Si l'avanç d'una secció va quedar anormalment baix el 2023 (per exemple, per una dada mal comunicada des de la mesa), l'indicador surt alt i el canvi també. Això infla una mica la diferència.
+- **No es pot separar el correu del vot tardà.** Si els horaris de vot presencial són semblants d'una elecció a l'altra, el vot tardà no hauria de generar canvi, i l'efecte vindria sobretot del correu. Amb aquestes dades, però, no es pot comprovar.
+- **La comprovació definitiva arribarà amb els resultats finals de 2026 per mesa.** Permetran comparar la participació final, que sí que inclou el vot per correu, i veure directament quant ha baixat el pes dels votants posteriors a les 18h a cada secció.
+
+### 2.2 Perfil electoral de la secció
+
+**Correlacions.** El primer gràfic resumeix, per a cada partit, la correlació entre el seu percentatge de vot el 2023 i el canvi de participació a les 18h. Es calcula **només amb la variació dins de les províncies**: es resta a cada secció la mitjana de la seva província, ponderada pel cens. S'hi mostren el canvi brut i el canvi ajustat pel vot posterior a les 18h, la participació final i la mida de la secció.
+
+```{r}
+#| label: fig-correlacions
+#| fig-cap: "Correlació intraprovincial (r de Pearson, ponderada pel cens) entre el vot de 2023 a cada partit i el canvi de participació a les 18h. Línies: interval de confiança del 95 %."
+#| fig-height: 3.8
+cc <- bind_rows(cor_raw |> mutate(mesura = "Brut"),
+                cor_adj |> mutate(mesura = "Ajustat")) |>
+  mutate(mesura = factor(mesura, levels = c("Brut", "Ajustat")),
+         perfil = forcats::fct_rev(droplevels(perfil)))
+
+p <- ggplot(cc, aes(r, perfil, colour = mesura)) +
+  geom_vline(xintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+  geom_linerange(aes(xmin = conf.low, xmax = conf.high),
+                 linewidth = 0.8, position = position_dodge(width = 0.5)) +
+  geom_point(size = 2.8, position = position_dodge(width = 0.5)) +
+  # Etiquetes en una columna fixa a la dreta; `group` manté la separació per mesura
+  geom_text(aes(label = fmt_num(r, 2), x = max(cc$conf.high) + 0.01, group = mesura),
+            hjust = 0, size = 3.2, colour = PAL$text2,
+            position = position_dodge(width = 0.5), show.legend = FALSE) +
+  scale_colour_manual(values = c(Brut = PAL$base, Ajustat = PAL$serie1), name = NULL) +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.15))) +
+  labs(x = "Correlació (r) amb el canvi a les 18h, dins de cada província", y = NULL) +
+  theme_informe()
+
+desa_png(p, "03_correlacions_partits",
+         "Correlació entre el vot de 2023 i el canvi de participació a les 18h",
+         subtitol = "r de Pearson dins de cada província, ponderada pel cens. Brut i ajustat pel vot posterior a les 18h, la participació final i la mida.",
+         height = 4.5)
+p
+```
+
+**Per quintils.** El segon gràfic mostra la forma de la relació: el canvi mitjà de les seccions de cada quintil **respecte de la seva província**.
+
+```{r}
+#| label: fig-quintils
+#| fig-cap: "Canvi a les 18h respecte de la província per quintil intraprovincial de vot (2023). Barres: interval de confiança del 95 %."
+#| fig-height: 6.5
+p <- plot_quintils(q_raw, q_adj)
+desa_png(p, "04_quintils_partits",
+         "Canvi de participació a les 18h segons el vot de 2023 a cada partit",
+         subtitol = "pp respecte de la província, per quintil intraprovincial de vot 2023. Brut i ajustat pel vot posterior a les 18h, la participació final i la mida.",
+         height = 7)
+p
+```
+
+```{r}
+#| label: tbl-quintils
+#| tbl-cap: "Canvi ajustat (pp respecte de la província) per quintil, i % de vot mitjà del partit a cada quintil"
+taula_quintils(q_adj)
+```
+
+**Lectura.**
+
+- **Vox.** És la relació més clara i més estable. En brut i ajustat, les seccions on Vox tenia més vot el 2023 són les que més han pujat dins de la seva província (Q5 − Q1: `r fmt_pp(gap(q_adj, "pct_vox_23"))` ajustat). És també la correlació ajustada més alta dels quatre partits (r = `r fmt_num(r_de(cor_adj, "pct_vox_23"), 2)`).
+- **PSOE.** En brut, les seccions més socialistes han pujat *menys* (Q5 − Q1: `r fmt_pp(gap(q_raw, "pct_psoe_23"))`). Però són les que menys van votar per correu el 2023 (r = `r fmt_num(correlacions(analisi, "pct_psoe_23", "pct_votants_post18h_23")$r, 2)` amb el vot posterior a les 18h). Un cop ajustat, el gradient desapareix i fins i tot es torna lleugerament positiu (`r fmt_pp(gap(q_adj, "pct_psoe_23"))`).
+- **PP.** No hi ha gradient, ni en brut ni ajustat (`r fmt_pp(gap(q_adj, "pct_pp_23"))`).
+- **Esquerres, sense el PSOE.** El patró té forma de U invertida. Les seccions on aquest espai era més feble (Q1) pugen menys. Un cop ajustat, les seccions on era més fort (Q5) també queden per sota de les intermèdies. Per això la correlació lineal és pràcticament nul·la.
+- **Magnitud.** Totes les correlacions amb el vot dels partits són molt febles (|r| ≤ `r fmt_num(max(abs(c(cor_raw$r, cor_adj$r))), 2)`). Per comparar, la correlació del canvi amb el pes del vot posterior a les 18h de 2023 és de r = `r fmt_num(correlacions(analisi, "pct_votants_post18h_23", "dif_18h_rel")$r, 2)`, i amb el % de llars unipersonals (ajustat) de r = `r fmt_num(correlacions(analisi, "pct_llars_unipersonals", "dif_18h_adj")$r, 2)`.
+
+### 2.3 Perfil sociodemogràfic de la secció
+
+La mateixa anàlisi, ara amb els indicadors de l'INE de `r periode_sd`. Els quintils també es calculen dins de cada província.
+
+```{r}
+#| label: fig-quintils-sd
+#| fig-cap: "Canvi a les 18h respecte de la província per quintil intraprovincial dels indicadors sociodemogràfics. Barres: interval de confiança del 95 %."
+#| fig-height: 6.5
+p <- plot_quintils(q_sd_raw, q_sd_adj)
+desa_png(p, "05_quintils_sociodemografia",
+         "Canvi de participació a les 18h segons el perfil sociodemogràfic de la secció",
+         subtitol = "pp respecte de la província, per quintil intraprovincial. Brut i ajustat pel vot posterior a les 18h, la participació final i la mida.",
+         font = FONT_SOCIODEM, height = 7)
+p
+```
+
+```{r}
+#| label: tbl-quintils-sd
+#| tbl-cap: "Canvi ajustat (pp respecte de la província) per quintil, i valor mitjà de l'indicador a cada quintil (renda en euros; la resta en %)"
+taula_quintils(q_sd_adj, d_valor = 0, unitat = "")
+```
+
+**Lectura.**
+
+- **Renda.** En brut, les seccions més riques han pujat clarament més que les més pobres (`r fmt_pp(gap(q_sd_raw, "renda_neta_persona"))` entre Q5 i Q1). Ara bé, la renda està molt correlacionada amb el vot posterior a les 18h de 2023 (r = `r fmt_num(cor(analisi$renda_neta_persona, analisi$pct_votants_post18h_23, use = "complete.obs"), 2)`): els barris rics són els que més van votar per correu al juliol. Un cop ajustat, la diferència és pràcticament nul·la (`r fmt_pp(gap(q_sd_adj, "renda_neta_persona"))`). Per tant, l'efecte de la renda és sobretot un efecte del calendari de 2023.
+- **Gent gran.** En brut, les seccions més envellides han pujat menys (`r fmt_pp(gap(q_sd_raw, "pct_65mes"))`). Amb l'ajust, la diferència s'esmorteeix molt (`r fmt_pp(gap(q_sd_adj, "pct_65mes"))`). Bona part s'explica perquè aquestes seccions ja tenien una participació alta el 2023.
+- **Llars unipersonals.** És el gradient més robust de tota l'anàlisi. Les seccions amb més llars d'una sola persona han pujat menys que les que en tenen menys (Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_llars_unipersonals"))` ajustat; `r fmt_pp(gap(q_sd_raw, "pct_llars_unipersonals"))` en brut). Acostumen a ser els centres urbans, amb població molt mòbil (joves que viuen sols, gent gran sola). Una hipòtesi a contrastar quan arribin els resultats definitius: en aquestes seccions, part de l'electorat potser vota per correu també al novembre.
+- **Població estrangera.** Les seccions amb més residents estrangers han pujat menys que les que en tenen menys (Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_estrangera"))` ajustat). Els estrangers no voten a les generals, de manera que l'indicador descriu el barri (sovint de renda baixa i molta rotació), no el cens.
+
+### 2.4 Província per província
+
+Canvi ajustat (pp respecte de la província) per quintil intraprovincial. En blau, les seccions que han pujat més que la seva província; en vermell, les que han pujat menys. L'escala se satura a ±2 pp.
+
+::: {.panel-tabset}
+
+#### Perfil electoral
+
+```{r}
+#| label: heatmap-ideol
+#| fig-height: 11
+heatmap_quintils(vars_ideol, "06_mapa_calor_partits",
+                 "Canvi de participació per quintil de vot 2023 a cada partit, província per província")
+```
+
+#### Perfil sociodemogràfic
+
+```{r}
+#| label: heatmap-sd
+#| fig-height: 11
+heatmap_quintils(vars_sd, "07_mapa_calor_sociodemografia",
+                 "Canvi de participació per quintil sociodemogràfic, província per província",
+                 font = FONT_SOCIODEM)
+```
+
+:::
+
+Correlació intraprovincial entre el vot de 2023 a cada partit i el canvi ajustat, província per província:
+
+```{r}
+#| label: fig-correlacions-prov
+#| fig-cap: "Correlació (r de Pearson, ponderada pel cens) entre el vot de 2023 a cada partit i el canvi ajustat a les 18h, dins de cada província. Línies: interval de confiança del 95 %. En blau, correlacions significatives."
+#| fig-height: 11
+cp <- correlacions(analisi, vars_ideol, "dif_18h_adj", per_provincia = TRUE) |>
+  filter(!is.na(r)) |>
+  mutate(perfil = droplevels(perfil),
+         sig = conf.low > 0 | conf.high < 0,
+         provincia = forcats::fct_rev(factor(provincia,
+                       levels = unique(provincia[order(comunitat, provincia)]))))
+
+p <- ggplot(cp, aes(r, provincia)) +
+  geom_vline(xintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+  geom_linerange(aes(xmin = conf.low, xmax = conf.high, colour = sig), linewidth = 0.6) +
+  geom_point(aes(colour = sig), size = 1.8) +
+  facet_wrap(~perfil, nrow = 1) +
+  scale_colour_manual(values = c(`TRUE` = PAL$serie1, `FALSE` = PAL$base),
+                      labels = c(`TRUE` = "Significativa (95 %)", `FALSE` = "No significativa"),
+                      name = NULL) +
+  scale_x_continuous(breaks = c(-0.5, 0, 0.5)) +
+  labs(x = "Correlació (r) amb el canvi ajustat", y = NULL) +
+  theme_informe(base_size = 12)
+
+desa_png(p, "08_correlacions_provincia",
+         "Correlació entre el vot de 2023 i el canvi de participació, província per província",
+         subtitol = "r de Pearson ponderada pel cens, sobre el canvi ajustat a les 18h. Línies: interval de confiança del 95 %.",
+         width = 11, height = 12)
+p
+```
+
+## 3. Models amb efectes fixos de província
+
+Els models següents estimen el canvi a les 18h (pp) a partir del perfil electoral de 2023 i del perfil sociodemogràfic, amb efectes fixos de província i, en el darrer, de municipi. Són regressions ponderades pel cens, amb errors estàndard agrupats per municipi. Tots usen les mateixes seccions (les que tenen dades sociodemogràfiques).
+
+- La categoria de referència és el **PSOE** (amb el PSC i la resta de federacions). Cada coeficient és l'efecte de traslladar 1 punt de vot del PSOE cap a aquell partit o grup. "Altres dretes" agrupa Junts, PNB, UPN, PDeCAT, PAR i Falange.
+- La renda entra en logaritme: un coeficient de 1 vol dir uns +0,7 pp de canvi quan la renda es dobla.
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Determinants del canvi de participació a les 18h (2023→2026), per secció censal"
+am <- filter(analisi, te_sociodem)
+f_grups <- "pct_pp_23 + pct_vox_23 + pct_esquerres_sense_psoe_23 + pct_altres_dretes_23 + pct_altres_23"
+f_ctrl <- "pct_votants_post18h_23 + part_final_23 + log(cens_23)"
+f_sd <- "log(renda_neta_persona) + pct_65mes + pct_estrangera + pct_llars_unipersonals"
+fit <- function(rhs, fe = "codi_prov") {
+  fixest::feols(as.formula(paste("dif_18h ~", rhs, "|", fe)), am,
+                weights = ~cens_23, cluster = ~codi_mun)
+}
+mods <- list(
+  "(1) Partits" = fit(f_grups),
+  "(2) Partits + ctrl." = fit(paste(f_grups, "+", f_ctrl)),
+  "(3) Sociodem. + ctrl." = fit(paste(f_sd, "+", f_ctrl)),
+  "(4) Tot" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl)),
+  "(5) Tot, EF municipi" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl), fe = "codi_mun")
+)
+b_vox <- sapply(mods[c("(2) Partits + ctrl.", "(4) Tot", "(5) Tot, EF municipi")],
+                \(m) coef(m)[["pct_vox_23"]])
+r2w <- sapply(mods, \(m) fixest::r2(m, "wr2"))
+
+modelsummary::modelsummary(
+  mods,
+  coef_rename = c(
+    pct_pp_23 = "% PP",
+    pct_vox_23 = "% Vox",
+    pct_esquerres_sense_psoe_23 = "% esquerres, sense el PSOE",
+    pct_altres_dretes_23 = "% altres dretes",
+    pct_altres_23 = "% altres",
+    "log(renda_neta_persona)" = "log(renda per persona)",
+    pct_65mes = "% 65 anys o més",
+    pct_estrangera = "% població estrangera",
+    pct_llars_unipersonals = "% llars unipersonals",
+    pct_votants_post18h_23 = "% votants 2023 post-18h",
+    part_final_23 = "Participació final 2023",
+    "log(cens_23)" = "log(cens)"
+  ),
+  stars = c("*" = .05, "**" = .01, "***" = .001),
+  gof_omit = "AIC|BIC|RMSE|Std|Adj|FE|Log",
+  fmt = 3
+)
+```
+
+**Lectura.**
+
+- **Vox** és l'únic partit amb una associació positiva i estable en totes les especificacions. Cada punt de vot a Vox (en lloc del PSOE) s'associa a `r fmt_num(b_vox[1], 3)` pp més de pujada amb els controls tècnics (model 2), a `r fmt_num(b_vox[2], 3)` pp si s'hi afegeix la sociodemografia (model 4) i a `r fmt_num(b_vox[3], 3)` pp comparant seccions d'un mateix municipi (model 5).
+- El **PP** i les **esquerres, sense el PSOE** gairebé no es distingeixen del PSOE. Els seus coeficients són petits i canvien de signe o de significació segons l'especificació.
+- Les **altres dretes** (sobretot Junts i el PNB) s'associen negativament a la pujada un cop controlats els factors tècnics.
+- Dels indicadors sociodemogràfics, el % de llars unipersonals és el que té més pes. La renda manté un efecte positiu moderat un cop es controla per la resta.
+- El perfil sociodemogràfic afegeix poc poder explicatiu: el R² *within* passa de `r fmt_num(r2w[2], 3)` (model 2) a `r fmt_num(r2w[4], 3)` (model 4).
+
+## Annex: qualitat de les dades
+
+```{r}
+#| label: tbl-annex
+#| tbl-cap: "Seccions i cens analitzats per província"
+unides |>
+  filter(codi_prov %in% prov_2026) |>
+  summarise(
+    Seccions_2026 = sum(a_2026),
+    Analitzades = sum(codi_seccio %in% analisi$codi_seccio),
+    cens_tot = sum(cens_26, na.rm = TRUE),
+    cens_an = sum(cens_26[codi_seccio %in% analisi$codi_seccio], na.rm = TRUE),
+    amb_sd = sum(te_sociodem[a_2026]),
+    .by = c(comunitat, provincia)
+  ) |>
+  mutate(`% cens analitzat` = fmt_pct(100 * cens_an / cens_tot),
+         `% seccions 2026 amb dades INE` = fmt_pct(100 * amb_sd / Seccions_2026)) |>
+  select(Comunitat = comunitat, Província = provincia,
+         `Seccions 2026` = Seccions_2026, Analitzades, `% cens analitzat`,
+         `% seccions 2026 amb dades INE`) |>
+  arrange(Comunitat, Província) |>
+  knitr::kable()
+```
+
+::: {.callout-tip appearance="simple"}
+## Reproduir i actualitzar
+
+Tota la cadena s'executa amb `Rscript scripts/00_executa_tot.R` des de l'arrel del projecte. Per actualitzar l'avanç de 2026, cal substituir els fitxers de `data/raw/2026_generals/avanc_participacio/` i tornar-la a executar. Per canviar l'any dels indicadors de l'INE, cal modificar `PERIODE_SOCIODEM` a `scripts/03_importa_sociodem.R`.
+:::
