@@ -2,7 +2,8 @@
 
 Comparació de l'avanç de participació a les 18h de les eleccions generals de 2026
 amb el de 2023, per secció censal i dins de cada província, segons el perfil
-electoral (PSOE, PP, Vox, esquerres sense el PSOE) i sociodemogràfic de cada secció.
+electoral (PSOE, PP, Vox, esquerres sense el PSOE) i sociodemogràfic de cada secció
+i la mida del seu municipi.
 
 **Informe:** <https://jordi-munoz.github.io/eleccions2026/>
 
@@ -25,6 +26,7 @@ eleccions2026/
 │   │   ├── partits_2023.csv         # Classificació de candidatures (grup i partit)
 │   │   └── provincies.csv           # Codis INE, noms i comunitat
 │   └── processed/                   # Generat pels scripts (.rds, NO al repositori)
+│                                    #   inclou sociodem_municipis.rds (població municipal)
 ├── R/                               # Funcions reutilitzables
 │   ├── read_mir.R                   # Lectors de fitxers MIR (03, 05, 09, 10)
 │   ├── read_avanc.R                 # Lector de l'avanç de participació
@@ -107,6 +109,9 @@ git push
   i s'exclouen (paràmetre `max_canvi_cens` a `uneix_seccions()`).
 - Els indicadors de l'INE s'uneixen pel codi de secció de l'any de referència
   (2024). Les seccions redibuixades després queden sense dades (<0,1 %).
+- La mida del municipi és la població total del municipi segons les files
+  municipals de l'Atles de l'INE (que no tenen el secret estadístic de les
+  seccions), en trams (`ETIQUETES_MIDA` a `R/analysis.R`).
 - El vot per correu no apareix als avanços. Com que el 2023 les eleccions van
   ser al juliol, es controla pel % de votants de 2023 posteriors a les 18h.
 - La classificació de partits és una decisió analítica i es pot revisar a

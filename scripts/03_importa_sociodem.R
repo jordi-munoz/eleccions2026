@@ -4,7 +4,8 @@
 #   · data/raw/sociodem/*.csv (taules ADRH de l'INE)
 #   · data/reference/indicadors_ine.csv (correspondència d'indicadors)
 # Sortida:
-#   · data/processed/sociodem.rds
+#   · data/processed/sociodem.rds (per secció)
+#   · data/processed/sociodem_municipis.rds (per municipi)
 #
 # Per canviar l'any de referència, modificar PERIODE_SOCIODEM.
 
@@ -27,3 +28,14 @@ message(
 )
 
 save_processed(sociodem, "sociodem")
+
+# Totals municipals (població completa, sense el secret estadístic de secció)
+sociodem_mun <- read_sociodem_dir(
+  paths$raw_sociodem,
+  periode = PERIODE_SOCIODEM,
+  indicadors = read_reference("indicadors_ine.csv"),
+  nivell = "municipi"
+)
+attr(sociodem_mun, "periode") <- PERIODE_SOCIODEM
+stopifnot(!anyDuplicated(sociodem_mun$codi_municipi))
+save_processed(sociodem_mun, "sociodem_municipis")

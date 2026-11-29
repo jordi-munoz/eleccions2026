@@ -79,6 +79,9 @@ cor_adj <- correlacions(analisi, vars_ideol, "dif_18h_adj")
 r_de <- function(cc, v) cc$r[cc$variable == v]
 q_sd_raw <- resum_quintils(analisi, vars_sd, "dif_18h_rel")
 q_sd_adj <- resum_quintils(analisi, vars_sd, "dif_18h_adj")
+q_mida_raw <- resum_per_grup(analisi, "mida_mun", "dif_18h_rel")
+q_mida_adj <- resum_per_grup(analisi, "mida_mun", "dif_18h_adj")
+mida_de <- function(q, cat) q$mitjana[q$categoria == cat]
 
 gap <- function(q, v) {
   x <- q |> filter(variable == v)
@@ -163,7 +166,8 @@ r2_within_ajust <- fixest::r2(model_ajust, "wr2")
 - Dins de cada província, les seccions es diferencien de la mitjana provincial en `r fmt_num(sd_rel)` pp de mitjana (desviació típica). El factor que més ho explica és justament el pes del vot posterior a les 18h (o per correu) el 2023: les seccions del quintil més alt han pujat `r fmt_pp(gap(q_post, "pct_votants_post18h_23"))` respecte de les del quintil més baix. Aquest factor, la participació final de 2023 i la mida de la secció expliquen el `r fmt_num(100 * r2_within_ajust, 0)` % de la variació intraprovincial.
 - El perfil electoral hi té un pes petit. Dins de cada província, la correlació entre el vot de 2023 i el canvi ajustat és molt feble per a tots els partits (|r| ≤ `r fmt_num(max(abs(cor_adj$r)), 2)`). La relació més clara és amb **Vox**: les seccions on tenia més vot han pujat `r fmt_pp(gap(q_adj, "pct_vox_23"))` respecte de les que en tenien menys (r = `r fmt_num(r_de(cor_adj, "pct_vox_23"), 2)`). Per al **PSOE** la diferència és de `r fmt_pp(gap(q_adj, "pct_psoe_23"))`, per al **PP** de `r fmt_pp(gap(q_adj, "pct_pp_23"))` i per a les **esquerres, sense el PSOE** de `r fmt_pp(gap(q_adj, "pct_esquerres_sense_psoe_23"))`. El patró varia d'una província a una altra.
 - Pel que fa al **perfil sociodemogràfic** (INE, `r periode_sd`), en brut les seccions de més renda han pujat més (`r fmt_pp(gap(q_sd_raw, "renda_neta_persona"))` entre Q5 i Q1). Aquesta diferència desapareix en ajustar (`r fmt_pp(gap(q_sd_adj, "renda_neta_persona"))`): és l'efecte del vot per correu de l'estiu de 2023, molt més freqüent als barris rics. El gradient que més resisteix l'ajust és el de les **llars unipersonals**: les seccions on n'hi ha més han pujat menys que les que en tenen menys (diferència Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_llars_unipersonals"))`). També han pujat menys les seccions amb més **població estrangera** (`r fmt_pp(gap(q_sd_adj, "pct_estrangera"))`).
-- L'associació amb Vox **es manté quan es controla per la sociodemografia** (secció 3).
+- La **mida del municipi** pesa més que qualsevol partit. Dins de cada província, la pujada de les seccions dels municipis de menys de 1.000 habitants queda `r fmt_num(abs(mida_de(q_mida_raw, "< 1.000")))` punts per sota de la de la seva província, mentre que la de les ciutats de 100.000 a 500.000 habitants hi queda `r fmt_num(mida_de(q_mida_raw, "100.000-500.000"))` punts per sobre. A diferència de la renda, aquest efecte no s'explica pel vot per correu.
+- L'associació amb Vox **es manté quan es controla per la sociodemografia i per la mida del municipi** (secció 3).
 
 ## Dades i mètode
 
@@ -188,6 +192,7 @@ r2_within_ajust <- fixest::r2(model_ajust, "wr2")
 | Canvi ajustat | residu d'una regressió del canvi sobre el % de votants 2023 posteriors a les 18h, la participació final 2023 i el log del cens, amb efectes fixos de província (ponderada pel cens) |
 | Perfil electoral | % sobre vots vàlids el 2023 del PSOE, el PP, Vox i les esquerres sense el PSOE (vegeu la classificació) |
 | Perfil sociodemogràfic | renda neta mitjana per persona, % de població de 65 anys o més, % de població estrangera i % de llars unipersonals (INE) |
+| Mida del municipi | població total del municipi (INE, `r periode_sd`), en trams: < 1.000, 1.000-5.000, 5.000-20.000, 20.000-50.000, 50.000-100.000, 100.000-500.000 i 500.000 o més habitants |
 | Quintils | calculats **dins de cada província**: Q1 són el 20 % de seccions de la província amb menys vot al grup i Q5 el 20 % amb més |
 
 ```{r}
@@ -426,7 +431,76 @@ taula_quintils(q_sd_adj, d_valor = 0, unitat = "")
 - **Llars unipersonals.** És el gradient més robust de tota l'anàlisi. Les seccions amb més llars d'una sola persona han pujat menys que les que en tenen menys (Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_llars_unipersonals"))` ajustat; `r fmt_pp(gap(q_sd_raw, "pct_llars_unipersonals"))` en brut). Acostumen a ser els centres urbans, amb població molt mòbil (joves que viuen sols, gent gran sola). Una hipòtesi a contrastar quan arribin els resultats definitius: en aquestes seccions, part de l'electorat potser vota per correu també al novembre.
 - **Població estrangera.** Les seccions amb més residents estrangers han pujat menys que les que en tenen menys (Q5 − Q1: `r fmt_pp(gap(q_sd_adj, "pct_estrangera"))` ajustat). Els estrangers no voten a les generals, de manera que l'indicador descriu el barri (sovint de renda baixa i molta rotació), no el cens.
 
-### 2.4 Província per província
+### 2.4 Mida del municipi
+
+Ara les seccions s'agrupen segons la població del seu municipi. Com abans, el canvi es mesura **respecte de la seva província**: així es comparen, per exemple, els pobles petits de Lleida amb el conjunt de Lleida, i no amb Barcelona.
+
+```{r}
+#| label: fig-mida
+#| fig-cap: "Canvi a les 18h respecte de la província segons la mida del municipi. Barres: interval de confiança del 95 %."
+#| fig-height: 4.5
+qm <- bind_rows(
+  q_mida_raw |> mutate(mesura = "Brut"),
+  q_mida_adj |> mutate(mesura = "Ajustat")
+) |>
+  mutate(mesura = factor(mesura, levels = c("Brut", "Ajustat")))
+
+p <- ggplot(qm, aes(categoria, mitjana, colour = mesura, group = mesura)) +
+  geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+  geom_line(linewidth = 0.8, position = position_dodge(width = 0.3)) +
+  geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                  size = 0.4, linewidth = 0.6,
+                  position = position_dodge(width = 0.3)) +
+  scale_colour_manual(values = c(Brut = PAL$base, Ajustat = PAL$serie1), name = NULL) +
+  scale_x_discrete(labels = \(x) gsub("-", "-\n", x)) +
+  labs(x = "Habitants del municipi", y = "pp respecte de la província") +
+  theme_informe()
+
+desa_png(p, "06_mida_municipi",
+         "Canvi de participació a les 18h segons la mida del municipi",
+         subtitol = "pp respecte de la província. Brut i ajustat pel vot posterior a les 18h, la participació final i la mida de la secció.",
+         font = FONT_SOCIODEM, height = 5)
+p
+```
+
+```{r}
+#| label: tbl-mida
+#| tbl-cap: "Participació a les 18h i canvi segons la mida del municipi. La participació, el canvi i el % de votants posteriors a les 18h agreguen totes les seccions presents els dos anys a les províncies amb dades de 2026; el canvi relatiu a la província i l'ajustat són mitjanes de les seccions analitzades."
+abs_mida <- unides |>
+  filter(codi_prov %in% prov_2026, a_2023, a_2026, !is.na(mida_mun)) |>
+  summarise(
+    p23 = 100 * sum(votants_avanc2_23) / sum(cens_23),
+    p26 = 100 * sum(votants_18h_26) / sum(cens_informat_18h_26),
+    post = 100 * sum(votants_23 - votants_avanc2_23) / sum(votants_23),
+    .by = mida_mun
+  )
+
+q_mida_raw |>
+  select(categoria, n_municipis, n, rel = mitjana) |>
+  left_join(select(q_mida_adj, categoria, adj = mitjana), by = "categoria") |>
+  left_join(abs_mida, by = c("categoria" = "mida_mun")) |>
+  transmute(
+    `Habitants` = categoria,
+    `Municipis` = n_municipis,
+    `Seccions` = n,
+    `18h 2023` = fmt_pct(p23),
+    `18h 2026` = fmt_pct(p26),
+    `Canvi` = fmt_pp(p26 - p23),
+    `% votants 2023 post-18h` = fmt_pct(post),
+    `Canvi relatiu a la prov.` = fmt_pp(rel),
+    `Ajustat` = fmt_pp(adj)
+  ) |>
+  knitr::kable(align = "lrrrrrrrr", format.args = list(big.mark = "."))
+```
+
+**Lectura.**
+
+- **Com més gran és el municipi, més ha pujat la participació a les 18h.** El gradient és continu des dels pobles de menys de 1.000 habitants (`r fmt_pp(mida_de(q_mida_raw, "< 1.000"))` respecte de la seva província) fins a les ciutats de 100.000 a 500.000 (`r fmt_pp(mida_de(q_mida_raw, "100.000-500.000"))`).
+- **No és un efecte del vot per correu.** El pes dels votants posteriors a les 18h el 2023 és molt semblant en tots els trams (vegeu la taula). Per això, a diferència del que passava amb la renda, la diferència es manté en bona part després d'ajustar (`r fmt_pp(mida_de(q_mida_adj, "< 1.000"))` per als municipis de menys de 1.000 habitants). Una part sí que la recull l'ajust, perquè els pobles petits tenen seccions petites i l'ajust inclou la mida de la secció.
+- **El 2026, la participació a les 18h és gairebé igual en tots els trams**, mentre que el 2023 els pobles petits anaven molt per davant. El que ha canviat, doncs, és sobretot el comportament dels pobles petits al juliol. Una hipòtesi a contrastar: el 2023 molts electors empadronats en pobles petits hi eren de vacances i van votar en persona, mentre que al novembre viuen fora.
+- **Les grans ciutats (500.000 o més)** són l'excepció al gradient un cop ajustades: són les que tenien més vot posterior a les 18h el 2023 i, descomptat aquest efecte, queden en la mitjana de la seva província.
+
+### 2.5 Província per província
 
 Canvi ajustat (pp respecte de la província) per quintil intraprovincial. En blau, les seccions que han pujat més que la seva província; en vermell, les que han pujat menys. L'escala se satura a ±2 pp.
 
@@ -437,7 +511,7 @@ Canvi ajustat (pp respecte de la província) per quintil intraprovincial. En bla
 ```{r}
 #| label: heatmap-ideol
 #| fig-height: 11
-heatmap_quintils(vars_ideol, "06_mapa_calor_partits",
+heatmap_quintils(vars_ideol, "07_mapa_calor_partits",
                  "Canvi de participació per quintil de vot 2023 a cada partit, província per província")
 ```
 
@@ -446,7 +520,7 @@ heatmap_quintils(vars_ideol, "06_mapa_calor_partits",
 ```{r}
 #| label: heatmap-sd
 #| fig-height: 11
-heatmap_quintils(vars_sd, "07_mapa_calor_sociodemografia",
+heatmap_quintils(vars_sd, "08_mapa_calor_sociodemografia",
                  "Canvi de participació per quintil sociodemogràfic, província per província",
                  font = FONT_SOCIODEM)
 ```
@@ -478,7 +552,7 @@ p <- ggplot(cp, aes(r, provincia)) +
   labs(x = "Correlació (r) amb el canvi ajustat", y = NULL) +
   theme_informe(base_size = 12)
 
-desa_png(p, "08_correlacions_provincia",
+desa_png(p, "09_correlacions_provincia",
          "Correlació entre el vot de 2023 i el canvi de participació, província per província",
          subtitol = "r de Pearson ponderada pel cens, sobre el canvi ajustat a les 18h. Línies: interval de confiança del 95 %.",
          width = 11, height = 12)
@@ -487,15 +561,17 @@ p
 
 ## 3. Models amb efectes fixos de província
 
-Els models següents estimen el canvi a les 18h (pp) a partir del perfil electoral de 2023 i del perfil sociodemogràfic, amb efectes fixos de província i, en el darrer, de municipi. Són regressions ponderades pel cens, amb errors estàndard agrupats per municipi. Tots usen les mateixes seccions (les que tenen dades sociodemogràfiques).
+Els models següents estimen el canvi a les 18h (pp) a partir del perfil electoral de 2023, del perfil sociodemogràfic i de la mida del municipi, amb efectes fixos de província i, en el darrer, de municipi (que absorbeixen la mida). Són regressions ponderades pel cens, amb errors estàndard agrupats per municipi. Tots usen les mateixes seccions (les que tenen dades sociodemogràfiques).
 
 - La categoria de referència és el **PSOE** (amb el PSC i la resta de federacions). Cada coeficient és l'efecte de traslladar 1 punt de vot del PSOE cap a aquell partit o grup. "Altres dretes" agrupa Junts, PNB, UPN, PDeCAT, PAR i Falange.
 - La renda entra en logaritme: un coeficient de 1 vol dir uns +0,7 pp de canvi quan la renda es dobla.
+- La mida del municipi entra com a trams; la categoria de referència són els municipis de menys de 1.000 habitants.
 
 ```{r}
 #| label: tbl-models
 #| tbl-cap: "Determinants del canvi de participació a les 18h (2023→2026), per secció censal"
-am <- filter(analisi, te_sociodem)
+am <- filter(analisi, te_sociodem, !is.na(mida_mun)) |>
+  mutate(mida = factor(mida_mun, ordered = FALSE))
 f_grups <- "pct_pp_23 + pct_vox_23 + pct_esquerres_sense_psoe_23 + pct_altres_dretes_23 + pct_altres_23"
 f_ctrl <- "pct_votants_post18h_23 + part_final_23 + log(cens_23)"
 f_sd <- "log(renda_neta_persona) + pct_65mes + pct_estrangera + pct_llars_unipersonals"
@@ -508,11 +584,16 @@ mods <- list(
   "(2) Partits + ctrl." = fit(paste(f_grups, "+", f_ctrl)),
   "(3) Sociodem. + ctrl." = fit(paste(f_sd, "+", f_ctrl)),
   "(4) Tot" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl)),
-  "(5) Tot, EF municipi" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl), fe = "codi_mun")
+  "(5) Tot + mida" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl, "+ mida")),
+  "(6) Tot, EF municipi" = fit(paste(f_grups, "+", f_sd, "+", f_ctrl), fe = "codi_mun")
 )
-b_vox <- sapply(mods[c("(2) Partits + ctrl.", "(4) Tot", "(5) Tot, EF municipi")],
+b_vox <- sapply(mods[c("(2) Partits + ctrl.", "(4) Tot", "(5) Tot + mida",
+                       "(6) Tot, EF municipi")],
                 \(m) coef(m)[["pct_vox_23"]])
 r2w <- sapply(mods, \(m) fixest::r2(m, "wr2"))
+b_mida <- coef(mods[["(5) Tot + mida"]])
+b_renda <- sapply(mods[c("(4) Tot", "(5) Tot + mida")],
+                  \(m) coef(m)[["log(renda_neta_persona)"]])
 
 modelsummary::modelsummary(
   mods,
@@ -528,7 +609,13 @@ modelsummary::modelsummary(
     pct_llars_unipersonals = "% llars unipersonals",
     pct_votants_post18h_23 = "% votants 2023 post-18h",
     part_final_23 = "Participació final 2023",
-    "log(cens_23)" = "log(cens)"
+    "log(cens_23)" = "log(cens)",
+    "mida1.000-5.000" = "Municipi 1.000-5.000 hab.",
+    "mida5.000-20.000" = "Municipi 5.000-20.000 hab.",
+    "mida20.000-50.000" = "Municipi 20.000-50.000 hab.",
+    "mida50.000-100.000" = "Municipi 50.000-100.000 hab.",
+    "mida100.000-500.000" = "Municipi 100.000-500.000 hab.",
+    "mida500.000 o més" = "Municipi 500.000 hab. o més"
   ),
   stars = c("*" = .05, "**" = .01, "***" = .001),
   gof_omit = "AIC|BIC|RMSE|Std|Adj|FE|Log",
@@ -538,10 +625,11 @@ modelsummary::modelsummary(
 
 **Lectura.**
 
-- **Vox** és l'únic partit amb una associació positiva i estable en totes les especificacions. Cada punt de vot a Vox (en lloc del PSOE) s'associa a `r fmt_num(b_vox[1], 3)` pp més de pujada amb els controls tècnics (model 2), a `r fmt_num(b_vox[2], 3)` pp si s'hi afegeix la sociodemografia (model 4) i a `r fmt_num(b_vox[3], 3)` pp comparant seccions d'un mateix municipi (model 5).
+- **Vox** és l'únic partit amb una associació positiva i estable en totes les especificacions. Cada punt de vot a Vox (en lloc del PSOE) s'associa a `r fmt_num(b_vox[1], 3)` pp més de pujada amb els controls tècnics (model 2), a `r fmt_num(b_vox[2], 3)` pp si s'hi afegeix la sociodemografia (model 4), a `r fmt_num(b_vox[3], 3)` pp si s'hi afegeix la mida del municipi (model 5) i a `r fmt_num(b_vox[4], 3)` pp comparant seccions d'un mateix municipi (model 6).
 - El **PP** i les **esquerres, sense el PSOE** gairebé no es distingeixen del PSOE. Els seus coeficients són petits i canvien de signe o de significació segons l'especificació.
 - Les **altres dretes** (sobretot Junts i el PNB) s'associen negativament a la pujada un cop controlats els factors tècnics.
-- Dels indicadors sociodemogràfics, el % de llars unipersonals és el que té més pes. La renda manté un efecte positiu moderat un cop es controla per la resta.
+- **Mida del municipi:** a igualtat de la resta, les seccions de ciutats de 100.000 a 500.000 habitants pugen `r fmt_num(b_mida[["mida100.000-500.000"]], 1)` pp més que les de municipis de menys de 1.000, amb un gradient continu entre trams (model 5).
+- Dels indicadors sociodemogràfics, el % de llars unipersonals és el que té més pes. La renda té un efecte positiu sense controlar per la mida (`r fmt_num(b_renda[1], 2)`, model 4), però canvia de signe quan s'hi controla (`r fmt_num(b_renda[2], 2)`, model 5): una part de l'efecte aparent de la renda era de la mida del municipi.
 - El perfil sociodemogràfic afegeix poc poder explicatiu: el R² *within* passa de `r fmt_num(r2w[2], 3)` (model 2) a `r fmt_num(r2w[4], 3)` (model 4).
 
 ## Annex: qualitat de les dades

@@ -19,6 +19,42 @@ VARS_IDEOL <- c(
   "pct_psoe_23", "pct_pp_23", "pct_vox_23",
   "pct_esquerres_sense_psoe_23"
 )
+#' Trams de població municipal (habitants)
+TRAMS_MIDA <- c(0, 1e3, 5e3, 2e4, 5e4, 1e5, 5e5, Inf)
+ETIQUETES_MIDA <- c(
+  "< 1.000", "1.000-5.000", "5.000-20.000", "20.000-50.000",
+  "50.000-100.000", "100.000-500.000", "500.000 o més"
+)
+
+#' Classifica municipis per trams de població
+#'
+#' @param poblacio Població del municipi.
+#' @return Factor ordenat amb els trams de `ETIQUETES_MIDA`.
+mida_municipi <- function(poblacio) {
+  cut(as.numeric(poblacio),
+    breaks = TRAMS_MIDA, labels = ETIQUETES_MIDA,
+    right = FALSE, ordered_result = TRUE
+  )
+}
+
+#' Canvi mitjà per categoria d'una variable de grup (p. ex. mida del municipi)
+#'
+#' @param df Taula d'anàlisi.
+#' @param grup Nom de la columna categòrica.
+#' @param y Variable de resultat.
+#' @return Una fila per categoria: mitjana ponderada pel cens, error estàndard,
+#'   nombre de seccions i de municipis.
+resum_per_grup <- function(df, grup, y = "dif_18h_rel") {
+  df |>
+    dplyr::filter(!is.na(.data[[grup]]), !is.na(.data[[y]])) |>
+    dplyr::group_by(categoria = .data[[grup]]) |>
+    dplyr::reframe(
+      wmean_se(.data[[y]], cens_23),
+      n_municipis = dplyr::n_distinct(codi_prov, codi_mun)
+    ) |>
+    dplyr::arrange(categoria)
+}
+
 VARS_SOCIODEM <- c(
   "renda_neta_persona", "pct_65mes", "pct_estrangera",
   "pct_llars_unipersonals"
