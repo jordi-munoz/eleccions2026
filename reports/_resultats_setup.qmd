@@ -4,8 +4,8 @@
 
 # Part comuna dels informes de resultats 2026 (inclosa des de
 # resultats_2026_ca.qmd i resultats_2026_es.qmd). Paràmetres:
-#   params$ambit: "espanya" o "catalunya"
-#   params$lang:  "ca" o "es"
+#   params$ambit: "espanya", "catalunya" o "pais_valencia"
+#   params$lang:  "ca", "va" (català amb formes valencianes) o "es"
 
 library(dplyr)
 library(tidyr)
@@ -17,17 +17,30 @@ load_project_functions()
 AMBIT <- params$ambit
 LANG <- params$lang
 ES_CAT <- AMBIT == "catalunya"
+ES_PV <- AMBIT == "pais_valencia"
+# El valencià comparteix els textos generats en català; vv() tria la variant
+# valenciana on és diferent (vore, tindre, -ix...). Els demostratius, en la forma
+# aquest/aquesta (no este/esta)
+LANG_BASE <- if (LANG == "es") "es" else "ca"
 tr <- function(ca, es) if (LANG == "es") es else ca
+vv <- function(ca, va) if (LANG == "va") va else ca
+NOM_AMBIT <- c(espanya = "Espanya", catalunya = "Catalunya", pais_valencia = "País Valencià")[[AMBIT]]
 
 # Famílies de partits ---------------------------------------------------------
 etiq_fam <- read_reference("etiquetes_families.csv")
-col_etiq <- if (LANG == "ca" && ES_CAT) "ca_catalunya" else LANG
+col_etiq <- if (LANG_BASE == "ca" && paste0("ca_", AMBIT) %in% names(etiq_fam)) {
+  paste0("ca_", AMBIT)
+} else {
+  LANG_BASE
+}
 nom_fam <- function(f) stats::setNames(etiq_fam[[col_etiq]], etiq_fam$familia)[f]
 color_fam <- stats::setNames(etiq_fam$color, etiq_fam$familia)
-etiqueta <- function(v) etiqueta_variable(v, LANG, etiq_fam, AMBIT)
+etiqueta <- function(v) etiqueta_variable(v, LANG_BASE, etiq_fam, AMBIT)
 
 FAMS <- if (ES_CAT) {
   c("psoe", "erc", "pp", "vox", "junts", "sumar_podemos", "salf")
+} else if (ES_PV) {
+  c("pp", "psoe", "vox", "sumar_podemos", "salf")
 } else {
   c("pp", "psoe", "vox", "sumar_podemos", "salf")
 }
@@ -41,7 +54,7 @@ llista <- function(x) {
 
 # Dades ---------------------------------------------------------------------
 seccions <- read_processed("seccions_2023_2026") |> filtra_ambit(AMBIT)
-if (LANG == "es") {
+if (LANG_BASE == "es") {
   # Noms de província en castellà
   seccions <- seccions |>
     select(-provincia) |>
@@ -63,7 +76,7 @@ nota_absents <- if (nrow(absents_23) == 0) "" else {
     nom_fam(absents_23$familia), tr(" no tenia vots a ", " no tenía votos en "),
     absents_23$provincia
   )), tr(
-    " el 2023, segons el fitxer oficial; el canvi és tot el resultat de 2026.",
+    paste0(vv(" el 2023", " en 2023"), ", segons el fitxer oficial; el canvi és tot el resultat de 2026."),
     " en 2023, según el fichero oficial; el cambio es todo el resultado de 2026."
   ))
 }
@@ -126,12 +139,12 @@ q_fam_mida <- purrr::map(FAMS, \(f) {
 }) |> purrr::list_rbind()
 
 # Sigles de cada família presents a l'àmbit (per a l'annex)
-taula_families <- function(col_nota) {
+taula_families <- function(col_nota, families = FAMS) {
   sigles <- read_processed("vots_candidatura_seccio_2023_2026") |>
     filter(codi_seccio %in% seccions$codi_seccio) |>
     distinct(any, codi_agrupacio, sigles)
   read_families() |>
-    filter(familia %in% FAMS) |>
+    filter(familia %in% families) |>
     inner_join(sigles, by = c("any", "codi_agrupacio")) |>
     summarise(
       `2023` = paste(sort(unique(sigles[any == 2023])), collapse = ", "),
@@ -139,7 +152,7 @@ taula_families <- function(col_nota) {
       nota = paste(unique(.data[[col_nota]][!is.na(.data[[col_nota]])]), collapse = "; "),
       .by = familia
     ) |>
-    mutate(familia = factor(familia, levels = FAMS)) |>
+    mutate(familia = factor(familia, levels = families)) |>
     arrange(familia) |>
     mutate(familia = nom_fam(as.character(familia)))
 }
@@ -192,7 +205,7 @@ descriu_fam <- function(f, llindar = 0.1) {
        "ninguna variable tiene una correlación de 0,1 o más.")
   }
   extra <- if (length(r_propi) == 1 && r_propi <= -llindar) {
-    tr(paste0(" Com és habitual, ha anat pitjor on era més fort el 2023 (", fr(r_propi), ")."),
+    tr(paste0(" Com és habitual, ha anat pitjor on era més fort ", vv("el 2023", "en 2023"), " (", fr(r_propi), ")."),
        paste0(" Como es habitual, le ha ido peor donde era más fuerte en 2023 (", fr(r_propi), ")."))
   } else {
     ""

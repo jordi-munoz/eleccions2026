@@ -9,7 +9,10 @@ paths <- list(
   raw_2026_resultats = here::here(
     "data", "raw", "2026_generals", "resultats_mesa"
   ),
+  raw_2024_catalanes = here::here("data", "raw", "2024_catalanes"),
+  raw_2023_corts = here::here("data", "raw", "2023_cortsvalencianes"),
   raw_sociodem = here::here("data", "raw", "sociodem"),
+  mapes = here::here("data", "maps"),
   reference = here::here("data", "reference"),
   processed = here::here("data", "processed")
 )

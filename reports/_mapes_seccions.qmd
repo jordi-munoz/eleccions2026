@@ -1,0 +1,69 @@
+```{r}
+#| label: dades-mapes
+#| include: false
+
+# Mapes interactius per secció censal d'una comunitat (Catalunya o País
+# Valencià). Usa les dades de _multi_setup.qmd.
+loadNamespace("sf") # registra els mètodes de dplyr per a objectes sf
+mapa_geo <- read_processed(paste0("mapa_seccions_", AMBIT)) |>
+  left_join(transmute(d3, codi_seccio, nom = municipi), by = "codi_seccio") |>
+  mutate(
+    municipi = coalesce(nom, municipi_ine),
+    seccio_etq = paste0(substr(codi_seccio, 6, 7), "-", substr(codi_seccio, 8, 10))
+  )
+
+vm <- valors_mapa(mapa_geo$codi_seccio, d3, ANYS, FAMS_MULTI)
+lims <- limits_mapa(vm, COMPARACIONS)
+dades_mapa <- c(vm, lims, list(
+  eleccions = purrr::map(ANYS, \(yy) list(id = yy, nom = unname(NOM_ELECCIO[yy]))),
+  comparacions = purrr::map(COMPARACIONS, \(c) list(
+    id = paste(c, collapse = "_"), de = c[1], a = c[2],
+    nom = paste0(NOM_ELECCIO[c[1]], " → ", NOM_ELECCIO[c[2]])
+  )),
+  fams = purrr::map(FAMS_MULTI, \(f) list(id = f, nom = unname(nom_fam(f)), color = unname(color_fam[f])))
+))
+bbox_mapa <- sf::st_bbox(mapa_geo)
+# El País Valencià és llarg i estret: més alçada perquè el mapa no quedi petit
+alt_mapa <- if (ES_PV) 780 else 620
+atribucio_mapa <- paste0(
+  "Contorns: INE (2026) · Resultats: ",
+  if (ES_CAT) "Generalitat de Catalunya, " else "Generalitat Valenciana, ",
+  "Ministeri de l'Interior"
+)
+n_sense_mapa <- sum(!(d3$codi_seccio[d3$a_2026 %in% TRUE] %in% mapa_geo$codi_seccio))
+
+# "les tres eleccions" / "les dues (dos) eleccions"
+n_eleccions <- if (length(ANYS) == 3) "tres" else vv("dues", "dos")
+anys_anteriors <- llista(NOM_FRASE[setdiff(ANYS, "26")])
+c1 <- COMPARACIONS[[1]]
+per_defecte <- paste0("entre ", NOM_FRASE[[c1[1]]], " i ", NOM_FRASE[[c1[2]]])
+```
+
+```{r}
+#| label: script-mapes
+script_mapa_seccions(mapa_geo, dades_mapa, here::here("reports", "_mapa_seccions.js"))
+```
+
+## `r SEC_MAPES`. Mapes per secció censal
+
+### `r SEC_MAPES`.1 Resultats
+
+`r vv("Tria l'elecció i el partit als selectors de dalt a la dreta. Passa per sobre d'una secció per veure'n el resultat.", "Trieu l'elecció i el partit en els selectors de dalt a la dreta. Passeu per damunt d'una secció per a vore'n el resultat.")` `r vv("L'escala de cada partit és la mateixa a", "L'escala de cada partit és la mateixa en")` les `r n_eleccions` eleccions (de 0 al percentil 95), de manera que els colors es poden comparar entre eleccions.
+
+```{r}
+#| label: mapa-resultats
+mapa_seccions("resultats", bbox_mapa, atribucio_mapa, height = alt_mapa)
+```
+
+`r vv("Els contorns són els de les seccions a l'1 de gener de 2026 (INE). Els resultats de ", "Els contorns són els de les seccions a 1 de gener de 2026 (INE). Els resultats de ")``r anys_anteriors` `r vv("es mostren només a les seccions", "només es mostren en les seccions")` amb el mateix codi i un cens que no varia més d'un ±15 % respecte de 2026; les altres (en gris) probablement s'han redibuixat. `r if (n_sense_mapa > 0) paste0(n_sense_mapa, vv(" seccions de 2026 no tenen contorn al fitxer de l'INE i no surten al mapa.", " seccions de 2026 no tenen contorn en el fitxer de l'INE i no ixen en el mapa.")) else ""`
+
+### `r SEC_MAPES`.2 Canvis
+
+Canvi del % de vot (o de la participació) de cada partit entre `r vv("dues", "dos")` eleccions, en punts percentuals. Per defecte, `r per_defecte`. `r vv("Blau: el partit puja; vermell: baixa.", "Blau: el partit puja; roig: baixa.")` Només es mostren les seccions comparables (no redibuixades i amb 100 electors o més).
+
+```{r}
+#| label: mapa-canvis
+mapa_seccions("canvis", bbox_mapa, atribucio_mapa, height = alt_mapa)
+```
+
+`r vv("Els canvis entre una autonòmica i una general barregen el vot dual amb els canvis d'opinió (vegeu l'apartat 3), i són dades agregades: que un partit baixi on un altre puja no vol dir que els votants hagin passat de l'un a l'altre.", "Els canvis entre una autonòmica i una general barregen el vot dual amb els canvis d'opinió (vegeu l'apartat 3), i són dades agregades: que un partit baixe on un altre puja no vol dir que els votants hagen passat de l'un a l'altre.")`

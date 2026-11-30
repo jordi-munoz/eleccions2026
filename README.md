@@ -9,8 +9,11 @@ i la mida del seu municipi.
 
 > **Les dades no són en aquest repositori.** Els fitxers originals (resultats per
 > mesa, avanç de participació i indicadors de l'INE) i totes les taules derivades
-> queden exclosos via `.gitignore`. L'informe publicat només conté resultats
-> agregats (per província i per quintil).
+> queden exclosos via `.gitignore`. Els informes publicats contenen resultats
+> agregats (per província i per quintil), excepte els mapes interactius de
+> l'informe de Catalunya, que porten incrustats els resultats electorals per
+> secció (dades públiques del Ministeri de l'Interior i de la Generalitat; cap
+> indicador de l'INE per secció).
 
 ## Estructura
 
@@ -21,11 +24,17 @@ eleccions2026/
 │   │   ├── 2023_generals/resultats_mesa/       # Fitxers MIR 02202307 (.DAT)
 │   │   ├── 2026_generals/avanc_participacio/   # mesas_PP.txt (avanç 14h i 18h)
 │   │   ├── 2026_generals/resultats_mesa/       # Escrutini per mesa, candidatures i totals (CSV)
+│   │   ├── 2024_catalanes/          # Parlament 2024 per secció (Generalitat, CSV A20241-*-SE)
+│   │   ├── 2023_cortsvalencianes/   # Corts Valencianes 2023 per secció (Generalitat Valenciana, .ods)
 │   │   └── sociodem/                # INE ADRH per secció (taules 30824, 30832)
+│   ├── maps/                        # Contorns de seccions de l'INE (SECC_CE_*.shp; NO al repositori)
 │   ├── reference/                   # Taules editables a mà (sí al repositori)
 │   │   ├── indicadors_ine.csv       # Indicadors INE -> noms de variable
 │   │   ├── partits_2023.csv         # Classificació de candidatures 2023 (grup i partit)
 │   │   ├── partits_2026.csv         # Classificació de candidatures 2026 (amb notes)
+│   │   ├── partits_2024.csv         # Candidatures del Parlament 2024 -> família
+│   │   ├── partits_corts_2023.csv   # Candidatures de les Corts 2023 -> família
+│   │   ├── municipis_corts_2023.csv # Codis INE dels noms de municipi de les Corts que no coincideixen
 │   │   ├── families_partits.csv     # Famílies de partits comparables 2023-2026
 │   │   ├── etiquetes_families.csv   # Noms (ca/es) i colors de les famílies
 │   │   └── provincies.csv           # Codis INE, noms i comunitat
@@ -36,6 +45,9 @@ eleccions2026/
 │   ├── read_avanc.R                 # Lector de l'avanç de participació
 │   ├── read_escrutini.R             # Lector de l'escrutini 2026 (CSV) i validació
 │   ├── read_sociodem.R              # Lector de l'Atles de Renda (INE ADRH)
+│   ├── read_catalanes.R             # Lector dels resultats per secció de la Generalitat
+│   ├── read_corts.R                 # Lector de les Corts Valencianes i codificació de municipis
+│   ├── mapa.R                       # Dades i widgets dels mapes interactius per secció
 │   ├── aggregate.R                  # Mesa -> secció, unió entre eleccions
 │   ├── analysis.R                   # Ajust, quintils, correlacions
 │   ├── resultats.R                  # Famílies de partits i anàlisi de resultats 2026
@@ -48,12 +60,21 @@ eleccions2026/
 │   ├── 03_importa_sociodem.R
 │   ├── 04_construeix_analisi.R      # Taula d'anàlisi de l'informe de les 18h
 │   ├── 05_importa_resultats_2026.R  # Resultats definitius 2026 per secció
-│   └── 06_construeix_seccions_2023_2026.R  # Fitxer integrat de seccions
+│   ├── 06_construeix_seccions_2023_2026.R  # Fitxer integrat de seccions
+│   ├── 07_importa_catalanes_2024.R  # Parlament 2024 per secció
+│   ├── 08_construeix_mapa_seccions.R  # Contorns simplificats de Catalunya i del País Valencià (mapes)
+│   └── 09_importa_corts_2023.R      # Corts Valencianes 2023 per secció
 ├── reports/                         # Informes Quarto (.qmd)
 │   ├── participacio_18h.qmd         # Avanç de les 18h (2026 vs 2023)
 │   ├── resultats_2026_ca.qmd        # Resultats 2026, en català (Espanya o Catalunya)
 │   ├── resultats_2026_es.qmd        # Resultats 2026, en castellà (Espanya)
-│   └── _resultats_setup.qmd         # Càlculs i gràfics comuns dels informes de resultats
+│   ├── resultats_2026_va.qmd        # Resultats 2026 al País Valencià, en valencià
+│   ├── _resultats_setup.qmd         # Càlculs i gràfics comuns dels informes de resultats
+│   ├── _multi_setup.qmd             # Dades per secció de totes les eleccions d'una comunitat
+│   ├── _autonomiques.qmd            # Apartat de les autonòmiques (Parlament 2024, Corts 2023)
+│   ├── _mapes_seccions.qmd          # Mapes interactius per secció (Catalunya i País Valencià)
+│   ├── _perfil_vot.qmd              # Perfil sociodemogràfic del vot i correlacions entre partits
+│   └── _mapa_seccions.js            # Codi dels mapes interactius (selectors, colors, llegenda)
 ├── docs/                            # Pàgina web (GitHub Pages): portada (index.html, a mà) i informes
 ├── outputs/                         # NO al repositori
 │   ├── figures/                     # Gràfics de l'informe en PNG
@@ -92,22 +113,50 @@ Rscript -e 'testthat::test_dir("tests/testthat")'     # tests
 ```
 
 Paquets: `dplyr`, `tidyr`, `readr`, `purrr`, `stringr`, `here`, `data.table`,
-`fixest`, `ggplot2`, `plotly`, `modelsummary`, `knitr`, `scales`, `forcats`,
+`fixest`, `ggplot2`, `ggrepel`, `plotly`, `modelsummary`, `knitr`, `scales`,
+`forcats`, `sf`, `geojsonsf`, `jsonlite`, `leaflet`, `htmlwidgets`, `htmltools`, `readODS`,
 `testthat`, i Quarto.
 
 ### Informes de resultats 2026
 
-`resultats_2026_ca.qmd` i `resultats_2026_es.qmd` comparteixen càlculs i gràfics
-(`_resultats_setup.qmd`) i tenen dos paràmetres: `ambit` (`espanya` o
-`catalunya`) i `lang`. `00_executa_tot.R` genera tres versions a `reports/`:
+`resultats_2026_ca.qmd`, `resultats_2026_es.qmd` i `resultats_2026_va.qmd`
+comparteixen càlculs i gràfics (`_resultats_setup.qmd`) i tenen dos
+paràmetres: `ambit` (`espanya`, `catalunya` o `pais_valencia`) i `lang` (`ca`,
+`es` o `va`). `va` és català amb formes valencianes: els textos comuns que hi
+canvien passen per `vv(ca, va)`. `00_executa_tot.R` genera quatre versions a
+`reports/`:
 
 | Fitxer | Àmbit | Llengua |
 |---|---|---|
 | `resultats_2026_espanya_ca.html` | Espanya | català |
 | `resultats_2026_espanya_es.html` | Espanya | castellà |
 | `resultats_2026_catalunya_ca.html` | Catalunya | català |
+| `resultats_2026_pais_valencia_va.html` | País Valencià | català (valencià) |
 
 Per renderitzar-ne una a mà: `quarto render reports/resultats_2026_ca.qmd -P ambit:catalunya`.
+
+Els informes de comunitat (Catalunya i País Valencià) hi afegeixen uns
+apartats comuns, amb les dades per secció de totes les eleccions disponibles
+(`_multi_setup.qmd`): a Catalunya, generals 2023, Parlament 2024 i generals
+2026; al País Valencià, Corts 2023 (maig), generals 2023 (juliol) i generals
+2026. Les eleccions s'identifiquen pel sufix de les columnes (`23`, `24`,
+`26` i `23c` per a les Corts). L'apartat 3 (`_autonomiques.qmd`) compara
+l'autonòmica de cada comunitat amb les generals.
+
+Els mapes (`_mapes_seccions.qmd`) són dos: resultats de cada partit a cada
+elecció i canvis entre parelles d'eleccions. Fan servir els contorns
+de l'INE a l'1/1/2026; els resultats de 2023 i de 2024 només es mostren a les
+seccions amb el mateix codi i un cens que no varia més d'un ±15 % respecte de
+2026. La geometria i els valors s'incrusten una sola vegada a l'HTML (uns
+4-5 MB) i els dos mapes la comparteixen. El fons del mapa (Esri) es carrega
+d'internet.
+
+L'apartat del perfil del vot (`_perfil_vot.qmd`) analitza el *nivell* de vot
+de cada partit i la participació a cada elecció: correlacions intraprovincials amb el
+perfil de l'INE, vot per quintils i per mida del municipi, un model amb totes
+les variables alhora, correlacions entre parells de partits i estabilitat de la
+geografia de cada partit entre eleccions. Usa les seccions amb dades de l'INE i
+100 electors o més, ponderades pel cens de cada elecció.
 Els textos interpretatius es generen a partir de les dades, de manera que
 s'adapten a l'àmbit i a les actualitzacions. Els gràfics es desen també en PNG a
 `outputs/figures/resultats_2026_<àmbit>_<llengua>/`.
@@ -147,8 +196,23 @@ Si s'afegeix un informe nou, cal incloure'l a la llista `informes` de
   automàticament. Els indicadors nous s'han d'afegir a
   `data/reference/indicadors_ine.csv` (si no, es descarten amb un avís). L'any
   es tria a `PERIODE_SOCIODEM` (`scripts/03_importa_sociodem.R`).
-- **Altres dades contextuals per secció** (cartografia, etc.):
-  `data/raw/<font>/`, i unir-les per `codi_seccio` (10 dígits).
+- **Corts Valencianes 2023:** el fitxer de la Generalitat Valenciana no porta
+  el codi de municipi, només el nom. `codifica_municipis()` (`R/read_corts.R`)
+  el busca entre els noms del Ministeri (noms bilingües, articles posposats,
+  sense accents) i els que no coincideixen van a
+  `data/reference/municipis_corts_2023.csv`; si en queda algun, la cadena
+  s'atura. Al fitxer, els vots de les candidatures sumen un 0,2 % més que el
+  camp CANDIDATURES: els percentatges es calculen sobre la suma de candidatures
+  i blancs. Cal el paquet `readODS`.
+- **Altres dades contextuals per secció:** `data/raw/<font>/`, i unir-les
+  per `codi_seccio` (10 dígits).
+- **Cartografia:** els contorns de seccions de l'INE (`SECC_CE_*.shp`, ETRS89
+  UTM 30) van a `data/maps/<carpeta>/`; `08_construeix_mapa_seccions.R` en
+  treu les comunitats de `CCA_INE` i els simplifica (`TOLERANCIA_M`). Per fer
+  l'informe d'una altra comunitat cal afegir-la a `CCA_INE`, a `CODI_CA_AMBIT`
+  (`R/resultats.R`, codi del Ministeri), a `FAMS` (`_resultats_setup.qmd`) i,
+  si cal, una columna `ca_<àmbit>` amb els noms dels partits a
+  `etiquetes_families.csv`.
 
 ## Decisions metodològiques
 

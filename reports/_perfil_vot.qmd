@@ -1,0 +1,370 @@
+```{r}
+#| label: setup-perfil
+#| include: false
+
+# Perfil sociodemogràfic del vot en una comunitat (Catalunya o País
+# Valencià). Usa les dades de _multi_setup.qmd (d3, tot3, ANYS, NOM_ELECCIO,
+# FAMS_MULTI, COMPARACIONS). A diferència de la resta de l'informe, aquí
+# s'analitza el *nivell* de vot de cada elecció, no el canvi.
+
+# Seccions amb dades de l'INE i 100 electors o més, una taula per elecció amb
+# noms de columna comuns: cens, vots_valids, pct_part i pct_<família>
+perfil_any <- function(yy) {
+  fams <- tot3 |> filter(any == yy, familia != "part", !is.na(pct)) |> pull(familia)
+  d3 |>
+    filter(te_sociodem %in% TRUE,
+           .data[[paste0("cens_", yy)]] >= 100, .data[[paste0("votants_", yy)]] > 0) |>
+    transmute(
+      codi_seccio, codi_prov, provincia, comunitat, codi_mun, mida_mun,
+      across(all_of(setdiff(XS_SD, "log_poblacio_mun"))),
+      log_renda = log(renda_neta_persona),
+      log_poblacio_mun = log(poblacio_mun),
+      cens = .data[[paste0("cens_", yy)]],
+      vots_valids = .data[[paste0("vots_valids_", yy)]],
+      pct_part = .data[[paste0("part_final_", yy)]],
+      across(all_of(paste0("pct_fam_", fams, "_", yy)))
+    ) |>
+    rename_with(\(x) sub(paste0("^pct_fam_(.*)_", yy, "$"), "pct_\\1", x), starts_with("pct_fam_")) |>
+    mutate(any = yy)
+}
+perfils <- purrr::map(stats::setNames(ANYS, ANYS), perfil_any)
+
+# Variables de resultat presents a cada elecció (participació i partits)
+ys_any <- function(yy) intersect(paste0("pct_", c("part", FAMS_MULTI)), names(perfils[[yy]]))
+nom_y <- function(y) {
+  f <- sub("^pct_", "", y)
+  ifelse(f == "part", "Participació", nom_fam(f))
+}
+NIVELLS_Y <- c("Participació", nom_fam(FAMS_MULTI))
+
+# 4.1 Correlacions de cada partit amb el perfil, per elecció ------------------
+cor_perfil <- purrr::map(ANYS, \(yy) {
+  matriu_correlacions(perfils[[yy]], XS_SD, ys_any(yy), pes = "cens") |>
+    mutate(any = yy)
+}) |>
+  purrr::list_rbind() |>
+  mutate(etiqueta_x = etiqueta(x), nom = nom_y(y))
+
+# 4.2 Vot per quintils (dins de cada província) i per mida del municipi --------
+VARS_Q <- c("renda_neta_persona", "pct_65mes", "pct_estrangera")
+# % agregat: participació sobre el cens; partits sobre els vots vàlids
+agrega_grup <- function(d, grup) {
+  d |>
+    filter(!is.na(.data[[grup]])) |>
+    summarise(
+      across(starts_with("pct_") & !any_of("pct_part"),
+             \(p) sum(p * vots_valids) / sum(vots_valids)),
+      pct_part = sum(pct_part * cens) / sum(cens),
+      .by = all_of(grup)
+    ) |>
+    pivot_longer(starts_with("pct_"), names_to = "y", values_to = "pct") |>
+    rename(categoria = all_of(grup))
+}
+q_perfil <- purrr::map(ANYS, \(yy) {
+  d <- afegeix_quintils(perfils[[yy]], VARS_Q)
+  bind_rows(
+    purrr::map(VARS_Q, \(v) agrega_grup(d, paste0("q_", v)) |>
+                 mutate(variable = v, categoria = as.character(categoria))),
+    agrega_grup(d, "mida_mun") |>
+      mutate(variable = "mida_mun", categoria = as.character(categoria))
+  ) |>
+    mutate(any = yy)
+}) |>
+  purrr::list_rbind() |>
+  filter(y %in% paste0("pct_", c("part", FAMS_MULTI))) |>
+  mutate(nom = factor(nom_y(y), levels = NIVELLS_Y))
+
+# 4.3 Model amb totes les variables alhora --------------------------------------
+XS_MODEL <- c("log_renda", "pct_65mes", "pct_estrangera", "pct_llars_unipersonals", "log_poblacio_mun")
+coef_perfil <- purrr::map(ANYS, \(yy) {
+  purrr::map(ys_any(yy), \(y) {
+    coeficients_estandard(perfils[[yy]], y, XS_MODEL, pes = "cens") |>
+      mutate(y = y, any = yy)
+  }) |> purrr::list_rbind()
+}) |>
+  purrr::list_rbind() |>
+  mutate(etiqueta = etiqueta(x), nom = factor(nom_y(y), levels = NIVELLS_Y))
+r2_perfil <- coef_perfil |> distinct(any, y, nom, r2_within)
+
+# 4.4 Correlacions entre partits ------------------------------------------------
+cor_parells <- purrr::map(ANYS, \(yy) {
+  ys <- ys_any(yy)
+  matriu_correlacions(perfils[[yy]], ys, ys, pes = "cens") |>
+    filter(match(x, ys) > match(y, ys)) |>
+    mutate(any = yy)
+}) |>
+  purrr::list_rbind() |>
+  mutate(nom_x = nom_y(x), nom_y = nom_y(y))
+
+# Estabilitat geogràfica: el mateix partit en dues eleccions (seccions amb el
+# mateix codi i un cens que no varia més d'un ±15 % entre elles)
+estable <- function(de, a) {
+  d <- d3 |>
+    filter(.data[[paste0("cens_", de)]] >= 100, .data[[paste0("cens_", a)]] >= 100,
+           abs(.data[[paste0("cens_", a)]] / .data[[paste0("cens_", de)]] - 1) <= 0.15) |>
+    mutate(cens = .data[[paste0("cens_", a)]])
+  fs <- c("part_final", paste0("pct_fam_", FAMS_MULTI))
+  fs <- fs[paste0(fs, "_", de) %in% names(d) & paste0(fs, "_", a) %in% names(d)]
+  purrr::map(fs, \(f) {
+    x <- paste0(f, "_", de)
+    y <- paste0(f, "_", a)
+    if (sum(d[[x]], na.rm = TRUE) == 0 || sum(d[[y]], na.rm = TRUE) == 0) return(NULL)
+    correlacions(d, x, y, pes = "cens") |>
+      transmute(familia = sub("^(pct_fam_|part_final)", "", f), r)
+  }) |>
+    purrr::list_rbind() |>
+    mutate(
+      familia = if_else(familia == "", "part", familia),
+      comparacio = paste0(NOM_ELECCIO[de], " → ", NOM_ELECCIO[a])
+    )
+}
+estabilitat <- purrr::map(COMPARACIONS, \(c) estable(c[1], c[2])) |>
+  purrr::list_rbind() |>
+  mutate(nom = factor(nom_y(paste0("pct_", familia)), levels = NIVELLS_Y))
+
+# Text -----------------------------------------------------------------------------
+# Correlats d'un partit a l'última elecció a què es presentava
+descriu_perfil <- function(f, llindar = 0.1) {
+  var_y <- paste0("pct_", f)
+  yy <- utils::tail(cor_perfil$any[cor_perfil$y == var_y], 1)
+  cc <- cor_perfil |> filter(y == var_y, any == yy)
+  pos <- cc |> filter(r >= llindar) |> arrange(desc(r)) |> head(2)
+  neg <- cc |> filter(r <= -llindar) |> arrange(r) |> head(2)
+  enum <- function(d) paste0(llista(minuscula(d$etiqueta_x)), " (", llista(fmt_num(d$r, 2)), ")")
+  frases <- c(
+    if (nrow(pos) > 0) paste0("més alt on hi ha més ", enum(pos)),
+    if (nrow(neg) > 0) paste0("més baix on hi ha més ", enum(neg))
+  )
+  cos <- if (length(frases) > 0) paste0(llista(frases), ".") else
+    "cap variable no hi té una correlació de 0,1 o més."
+  paste0("**", nom_y(var_y), "** (", NOM_ELECCIO[yy], "): ", cos)
+}
+parell_extrem <- function(yy, signe = 1) {
+  d <- cor_parells |>
+    filter(any == yy, x != "pct_part", y != "pct_part") |>
+    slice_max(signe * r, n = 1)
+  paste0(d$nom_y, " i ", d$nom_x, " (", fr(d$r), ")")
+}
+
+# Textos que canvien amb el nombre d'eleccions i la variant
+n_eleccions <- if (length(ANYS) == 3) "tres" else vv("dues", "dos")
+roig <- vv("vermell", "roig")
+mida <- vv("mida", "grandària")
+alt_fig_cor <- 1.4 + 0.42 * (length(FAMS_MULTI) + 1)
+cap_estabilitat <- paste0(
+  "Correlació intraprovincial (r, ponderada pel cens) entre el % de vot d'un partit ",
+  "(o la participació) en ", vv("dues", "dos"), " eleccions. Cel·la buida: el partit no ",
+  "es presentava a alguna de les ", vv("dues", "dos"), "."
+)
+```
+
+## `r SEC_PERFIL`. Qui vota què: el perfil sociodemogràfic del vot
+
+L'apartat 2 analitza on han *canviat* els partits. `r vv("Aquest apartat mira el *nivell* de vot: a quin tipus de secció", "Aquest apartat mira el *nivell* de vot: en quin tipus de secció")` és més fort cada partit, i com de semblant és la geografia dels diferents partits. `r vv("Es fan servir", "S'hi fan servir")` les `r n_eleccions` eleccions (`r llista(minuscula(NOM_ELECCIO))`) i les seccions amb dades de l'INE i 100 electors o més (`r fmt_num(nrow(perfils[["26"]]), 0)` `r vv("el 2026", "en 2026")`). `r vv("Com a la resta", "Com en la resta")` de l'informe, les comparacions entre seccions es fan dins de cada província i es ponderen pel cens.
+
+::: {.callout-warning appearance="simple"}
+`r vv("**Fal·làcia ecològica.** Que un partit tingui més vot on hi ha més gent gran no vol dir que la gent gran el voti més: indica el tipus de barri o de poble on és fort.", "**Fal·làcia ecològica.** Que un partit tinga més vot on hi ha més gent major no vol dir que la gent major el vote més: indica el tipus de barri o de poble on és fort.")` L'INE no publica per secció variables clau `r if (ES_PV) "al País Valencià" else paste("a", NOM_AMBIT)` com la llengua o el lloc de naixement, que expliquen bona part del vot i que estan relacionades amb les que s'hi analitzen.
+:::
+
+### `r SEC_PERFIL`.1 On és més fort cada partit?
+
+Correlació, dins de cada província, entre el % de vot de cada partit (o la participació) i el perfil de la secció. Blau: el partit té més vot on la variable és més alta; `r roig`: menys. Les `r n_eleccions` columnes de cada variable són les `r n_eleccions` eleccions.
+
+```{r}
+#| label: fig-cor-perfil
+#| fig-cap: "Correlació intraprovincial (r, ponderada pel cens) entre el % de vot (o la participació) i el perfil sociodemogràfic de la secció (INE, 2024), a cada elecció. Cel·la buida: el partit no es presentava."
+#| fig-height: !expr alt_fig_cor
+#| fig-width: 10
+fig_cor_perfil <- function() {
+  d <- cor_perfil |>
+    mutate(
+      nom = factor(nom, levels = rev(NIVELLS_Y)),
+      etiqueta_x = factor(etiqueta_x, levels = etiqueta(XS_SD)),
+      any = factor(NOM_CURT[any], levels = NOM_CURT[ANYS])
+    )
+  ggplot(d, aes(any, nom, fill = r)) +
+    geom_tile(colour = "white", linewidth = 0.5) +
+    geom_text(aes(label = fmt_num(r, 2)), size = 2.5, colour = PAL$text) +
+    facet_grid(~etiqueta_x, labeller = label_wrap_gen(16)) +
+    scale_fill_dif(limit = 0.6, name = "r") +
+    scale_y_discrete(drop = FALSE) +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank(), panel.spacing.x = unit(0.6, "lines"),
+          axis.text.x = element_text(size = 7.5), strip.text = element_text(hjust = 0.5))
+}
+p <- fig_cor_perfil()
+desa_perfil(p, "15_perfil_correlacions", "On és més fort cada partit?",
+            height = alt_fig_cor + 0.5, width = 11)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0("- ", purrr::map_chr(c("part", FAMS_MULTI), descriu_perfil), collapse = "\n"))
+```
+
+### `r SEC_PERFIL`.2 Vot per renda, edat, població estrangera i `r mida` del municipi
+
+% de vot de cada partit (i participació) `r vv("a les seccions de cada quintil dins de la seva província", "en les seccions de cada quintil dins de la seua província")` (Q1: el 20 % de seccions amb el valor més baix; Q5: el més alt) i segons la `r mida` del municipi. Cada línia és una elecció; `r if (length(ANYS) == 3) vv("on hi ha només dues línies, el partit no es presentava a la tercera", "on només hi ha dos línies, el partit no es presentava a la tercera") else vv("on hi ha només una línia, el partit no es presentava a l'altra", "on només hi ha una línia, el partit no es presentava a l'altra")`. L'escala vertical és diferent per a cada partit.
+
+::: {.panel-tabset}
+
+```{r}
+#| results: asis
+#| fig-height: 5.5
+#| fig-width: 10
+fig_q_perfil <- function(v) {
+  d <- q_perfil |>
+    filter(variable == v) |>
+    mutate(any = factor(any, levels = ANYS, labels = NOM_ELECCIO[ANYS]))
+  if (v == "mida_mun") {
+    d <- mutate(d, x = match(categoria, ETIQUETES_MIDA))
+    escala_x <- scale_x_continuous(breaks = c(1, 4, 7), labels = c("<1k", "20-50k", "500k+"),
+                                   expand = expansion(mult = 0.08))
+    xlab <- "Habitants del municipi"
+  } else {
+    d <- mutate(d, x = as.integer(categoria))
+    escala_x <- scale_x_continuous(breaks = 1:5, labels = paste0("Q", 1:5))
+    xlab <- paste("Quintil:", minuscula(etiqueta(v)))
+  }
+  ggplot(d, aes(x, pct, colour = any)) +
+    geom_line(linewidth = 0.8) +
+    geom_point(size = 1.5) +
+    facet_wrap(~nom, nrow = 2, scales = "free_y", labeller = label_wrap_gen(16)) +
+    scale_colour_manual(values = stats::setNames(COLOR_ANY, NOM_ELECCIO[ANYS]), name = NULL) +
+    escala_x +
+    scale_y_continuous(labels = \(x) paste0(x, " %")) +
+    labs(x = xlab, y = "% de vot (participació: % del cens)") +
+    theme_informe() +
+    theme(panel.spacing.x = unit(1, "lines"))
+}
+pestanyes <- c(
+  renda_neta_persona = "Renda", pct_65mes = "Edat (65 anys o més)",
+  pct_estrangera = "Població estrangera", mida_mun = vv("Mida del municipi", "Grandària del municipi")
+)
+for (k in seq_along(pestanyes)) {
+  v <- names(pestanyes)[k]
+  cat("\n\n#### ", pestanyes[[k]], "\n\n", sep = "")
+  p <- fig_q_perfil(v)
+  desa_perfil(p, sprintf("16_perfil_%d_%s", k, v), paste("Vot segons", minuscula(pestanyes[[k]])),
+              height = 6, width = 11)
+  print(p)
+}
+cat("\n\n")
+```
+
+:::
+
+### `r SEC_PERFIL`.3 `r vv("Tot alhora", "Tot a la vegada")`
+
+Com que la renda, l'edat, la població estrangera i la `r mida` del municipi van juntes, el model següent estima el vot de cada partit amb totes les variables `r vv("alhora", "a la vegada")` (dins de cada província, estandarditzades: cada coeficient és el canvi en punts del % de vot associat a una desviació típica més de la variable, a igualtat de la resta).
+
+```{r}
+#| label: fig-coef-perfil
+#| fig-cap: "Coeficients estandarditzats d'una regressió del % de vot de cada partit (i de la participació) amb efectes fixos de província, ponderada pel cens de cada elecció. Línies: interval de confiança del 95 % (errors agrupats per municipi). La renda i la població del municipi, en logaritmes."
+#| fig-height: !expr if (length(FAMS_MULTI) > 6) 6.5 else 5.5
+#| fig-width: 10
+fig_coef_perfil <- function() {
+  d <- coef_perfil |>
+    mutate(etiqueta = factor(etiqueta, levels = rev(etiqueta(XS_MODEL))),
+           any = factor(any, levels = ANYS, labels = NOM_ELECCIO[ANYS]))
+  ggplot(d, aes(estimate, etiqueta, colour = any)) +
+    geom_vline(xintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_linerange(aes(xmin = conf.low, xmax = conf.high), linewidth = 0.6,
+                   position = position_dodge(width = 0.6)) +
+    geom_point(size = 1.6, position = position_dodge(width = 0.6)) +
+    facet_wrap(~nom, nrow = 2, labeller = label_wrap_gen(16)) +
+    scale_colour_manual(values = stats::setNames(COLOR_ANY, NOM_ELECCIO[ANYS]), name = NULL) +
+    labs(x = "Punts del % de vot per cada desviació típica més", y = NULL) +
+    theme_informe() +
+    theme(panel.spacing.x = unit(1, "lines"))
+}
+p <- fig_coef_perfil()
+desa_perfil(p, "17_perfil_model", "Perfil del vot: efectes a igualtat de la resta", height = 7, width = 11)
+p
+```
+
+```{r}
+#| include: false
+r2_26 <- r2_perfil |> filter(any == "26", y != "pct_part") |> arrange(desc(r2_within))
+r2_part <- r2_perfil$r2_within[r2_perfil$any == "26" & r2_perfil$y == "pct_part"]
+```
+
+`r vv("A les generals de 2026, aquestes", "En les generals de 2026, aquestes")` cinc variables expliquen més variació, dins de cada província, del vot a **`r r2_26$nom[1]`** (`r fmt_num(100 * r2_26$r2_within[1], 0)` %) i a **`r r2_26$nom[2]`** (`r fmt_num(100 * r2_26$r2_within[2], 0)` %), i menys del de **`r r2_26$nom[nrow(r2_26)]`** (`r fmt_num(100 * r2_26$r2_within[nrow(r2_26)], 0)` %). De la participació, n'expliquen el `r fmt_num(100 * r2_part, 0)` %. Un percentatge baix vol dir que el vot del partit `r vv("depèn", "depén")` d'altres factors (per exemple, la llengua o la tradició política del territori).
+
+### `r SEC_PERFIL`.4 Quins partits `r vv("comparteixen", "compartixen")` territori?
+
+Correlació, dins de cada província, entre el % de vot de cada parell de partits `r vv("a les seccions. Positiva (blau): els dos partits són forts als mateixos llocs", "en les seccions. Positiva (blau): els dos partits són forts en els mateixos llocs")`; negativa (`r roig`): on un és fort, l'altre és feble.
+
+::: {.panel-tabset}
+
+```{r}
+#| results: asis
+#| fig-height: 5
+#| fig-width: 7.5
+fig_parells <- function(yy) {
+  ys <- ys_any(yy)
+  d <- cor_parells |>
+    filter(any == yy) |>
+    mutate(nom_x = factor(nom_x, levels = nom_y(ys)),
+           nom_y = factor(nom_y, levels = rev(nom_y(ys))))
+  ggplot(d, aes(nom_x, nom_y, fill = r)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = fmt_num(r, 2)), size = 3, colour = PAL$text) +
+    scale_fill_dif(limit = 0.8, name = "r") +
+    scale_x_discrete(position = "top", labels = \(x) stringr::str_wrap(x, 10)) +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank())
+}
+for (yy in rev(ANYS)) {
+  cat("\n\n#### ", NOM_ELECCIO[[yy]], "\n\n", sep = "")
+  p <- fig_parells(yy)
+  desa_perfil(p, paste0("18_correlacions_partits_", yy),
+              paste("Correlació entre partits,", NOM_ELECCIO[[yy]]), height = 5.5, width = 8)
+  print(p)
+}
+cat("\n\n")
+```
+
+:::
+
+```{r}
+#| results: asis
+cat(paste0(
+  "- **", NOM_ELECCIO[rev(ANYS)], ":** ",
+  c(paste0("la parella que més ", vv("comparteix", "compartix"), " territori és "),
+    rep("la que més, ", length(ANYS) - 1)),
+  sapply(rev(ANYS), parell_extrem), "; la que menys, ",
+  sapply(rev(ANYS), parell_extrem, signe = -1), ".",
+  collapse = "\n"
+))
+```
+
+Com que els percentatges sumen 100, quan un partit és molt fort als altres els queda menys espai: les correlacions negatives són en part mecàniques, sobretot amb els partits grans.
+
+**Estabilitat de la geografia de cada partit.** Correlació, dins de cada província, entre el % de vot d'un mateix partit en `r vv("dues", "dos")` eleccions (seccions no redibuixades). Un valor alt vol dir que el partit és fort i feble `r vv("als mateixos llocs encara que el seu resultat total canviï", "en els mateixos llocs encara que el seu resultat total canvie")`.
+
+```{r}
+#| label: fig-estabilitat
+#| fig-cap: !expr cap_estabilitat
+#| fig-height: !expr 1.6 + 0.55 * length(COMPARACIONS)
+#| fig-width: 8
+fig_estabilitat <- function() {
+  d <- estabilitat |>
+    mutate(comparacio = factor(comparacio, levels = unique(estabilitat$comparacio)))
+  ggplot(d, aes(nom, forcats::fct_rev(comparacio), fill = r)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = fmt_num(r, 2)), size = 3, colour = PAL$text) +
+    scale_fill_dif(limit = 1, name = "r") +
+    scale_x_discrete(position = "top", labels = \(x) stringr::str_wrap(x, 10)) +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank())
+}
+p <- fig_estabilitat()
+desa_perfil(p, "19_estabilitat_geografica", "Estabilitat de la geografia del vot",
+            height = 2 + 0.55 * length(COMPARACIONS), width = 10)
+p
+```

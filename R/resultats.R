@@ -61,11 +61,14 @@ afegeix_families <- function(seccions, vf, families) {
 #' Filtra les seccions d'un àmbit territorial
 #'
 #' @param df Taula de seccions amb codi_ca (codi MIR de comunitat).
-#' @param ambit "espanya" (totes) o "catalunya" (codi_ca 09).
-filtra_ambit <- function(df, ambit = c("espanya", "catalunya")) {
+#' @param ambit "espanya" (totes) o una comunitat de `CODI_CA_AMBIT`.
+filtra_ambit <- function(df, ambit = c("espanya", names(CODI_CA_AMBIT))) {
   ambit <- match.arg(ambit)
-  if (ambit == "catalunya") dplyr::filter(df, codi_ca == "09") else df
+  if (ambit == "espanya") df else dplyr::filter(df, codi_ca == CODI_CA_AMBIT[[ambit]])
 }
+
+#' Codis de comunitat (Ministeri de l'Interior) dels àmbits territorials
+CODI_CA_AMBIT <- c(catalunya = "09", pais_valencia = "17")
 
 #' Seccions comparables entre 2023 i 2026
 #'
@@ -138,10 +141,11 @@ afegeix_relatius <- function(df, ys) {
 
 #' Matriu de correlacions intraprovincials (format llarg)
 #'
+#' @param pes Columna de ponderació (vegeu correlacions()).
 #' @return Una fila per parella x-y amb r i interval de confiança.
-matriu_correlacions <- function(df, xs, ys) {
+matriu_correlacions <- function(df, xs, ys, pes = "cens_23") {
   purrr::map(ys, \(y) {
-    correlacions(df, xs, y) |>
+    correlacions(df, xs, y, pes = pes) |>
       dplyr::select(x = variable, r, conf.low, conf.high) |>
       dplyr::mutate(y = y)
   }) |>
@@ -152,16 +156,18 @@ matriu_correlacions <- function(df, xs, ys) {
 #'
 #' Totes les variables explicatives s'estandarditzen (mitjana 0, desviació 1):
 #' cada coeficient és el canvi en `y` (pp) associat a una desviació típica més
-#' de la variable, a igualtat de les altres. Ponderat pel cens; errors
-#' agrupats per municipi.
-coeficients_estandard <- function(df, y, xs) {
+#' de la variable, a igualtat de les altres. Ponderat pel cens (columna `pes`,
+#' per defecte el de 2023); errors agrupats per municipi.
+coeficients_estandard <- function(df, y, xs, pes = "cens_23") {
   d <- df |>
     dplyr::filter(dplyr::if_all(dplyr::all_of(c(y, xs)), ~ !is.na(.x))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(xs), ~ as.numeric(scale(.x))))
   fml <- stats::as.formula(
     paste(y, "~", paste(xs, collapse = " + "), "| codi_prov")
   )
-  m <- fixest::feols(fml, d, weights = ~cens_23, cluster = ~codi_mun)
+  m <- fixest::feols(fml, d,
+    weights = stats::as.formula(paste0("~", pes)), cluster = ~codi_mun
+  )
   ct <- fixest::coeftable(m)
   est <- unname(ct[, "Estimate"])
   se <- unname(ct[, "Std. Error"])
@@ -179,7 +185,8 @@ coeficients_estandard <- function(df, y, xs) {
 #' @param v Noms de variable.
 #' @param lang "ca" o "es".
 #' @param etiq_families Taula etiquetes_families.csv.
-#' @param ambit "espanya" o "catalunya" (canvia PSOE per PSC).
+#' @param ambit "espanya" o una comunitat. En català, si `etiq_families` té una
+#'   columna `ca_<ambit>`, se'n fan servir els noms (p. ex. PSC en lloc de PSOE).
 etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
                               ambit = "espanya") {
   lang <- match.arg(lang)
@@ -205,7 +212,8 @@ etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
       dif_final = "Cambio de participación"
     )
   )[[lang]]
-  col <- if (lang == "ca" && ambit == "catalunya") "ca_catalunya" else lang
+  col_ambit <- paste0("ca_", ambit)
+  col <- if (lang == "ca" && col_ambit %in% names(etiq_families)) col_ambit else lang
   noms_fam <- stats::setNames(etiq_families[[col]], etiq_families$familia)
   vot <- if (lang == "ca") "Vot" else "Voto"
   purrr::map_chr(v, \(x) {

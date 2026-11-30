@@ -1,0 +1,138 @@
+```{r}
+#| label: setup-multi
+#| include: false
+
+# Dades per secció de totes les eleccions de l'àmbit, per als apartats dels
+# informes de comunitat (autonòmiques, mapes i perfil del vot). Inclòs des dels
+# informes de resultats quan l'àmbit és una comunitat. Usa els objectes de
+# _resultats_setup.qmd (seccions, FAMS, nom_fam, color_fam, desa_png...).
+#   · Catalunya: generals 2023, Parlament 2024 i generals 2026
+#   · País Valencià: Corts 2023 (maig), generals 2023 (juliol) i generals 2026
+# Les eleccions s'identifiquen pel sufix de les columnes ("23", "24", "26" i
+# "23c" per a les Corts) i s'ordenen cronològicament a ANYS.
+
+# Eleccions autonòmiques de cada comunitat
+AUT <- if (ES_CAT) {
+  list(
+    id = "24", fitxer = "seccions_2024", partits = "partits_2024.csv",
+    col_municipi = "municipi", nom = "Parlament 2024",
+    font = "Generalitat de Catalunya (resultats per secció de les eleccions al Parlament 2024)"
+  )
+} else if (ES_PV) {
+  list(
+    id = "23c", fitxer = "seccions_corts_2023", partits = "partits_corts_2023.csv",
+    col_municipi = "municipi_gva", nom = "Corts 2023",
+    font = "Generalitat Valenciana (resultats per secció de les eleccions a les Corts 2023)"
+  )
+}
+HI_HA_AUT <- !is.null(AUT)
+s_aut <- read_processed(AUT$fitxer)
+partits_aut <- read_reference(AUT$partits)
+
+# Famílies que es mostren (incloses les que només es presentaven algun any)
+FAMS_MULTI <- if (ES_CAT) {
+  c("psoe", "junts", "erc", "pp", "vox", "sumar_podemos", "cup", "alianca", "salf")
+} else {
+  FAMS
+}
+ANYS <- if (ES_CAT) c("23", "24", "26") else c("23c", "23", "26")
+NOM_ELECCIO <- c(
+  `23c` = "Corts 2023", `23` = "Generals 2023", `24` = "Parlament 2024", `26` = "Generals 2026"
+)[ANYS]
+# Noms dins d'una frase ("entre les Corts de 2023 i les generals de 2023")
+NOM_FRASE <- c(
+  `23c` = "les Corts de 2023", `23` = "les generals de 2023",
+  `24` = "el Parlament de 2024", `26` = "les generals de 2026"
+)[ANYS]
+# Noms curts per als eixos (al País Valencià hi ha dues eleccions el 2023)
+NOM_CURT <- if (ES_CAT) {
+  c(`23` = "2023", `24` = "2024", `26` = "2026")
+} else {
+  c(`23c` = "Corts 23", `23` = "Gen. 23", `26` = "Gen. 26")
+}
+# Parelles d'eleccions per als canvis: primer les consecutives
+COMPARACIONS <- list(c(ANYS[1], ANYS[2]), c(ANYS[2], ANYS[3]), c(ANYS[1], ANYS[3]))
+# L'autonòmica en gris clar/taronja; les generals, gris i blau
+COLOR_ANY <- c(`23` = PAL$base, `24` = PAL$serie2, `23c` = PAL$serie2, `26` = PAL$serie1)[ANYS]
+
+# Numeració dels apartats que segueixen el 2
+SEC_AUT <- 3
+SEC_MAPES <- 4
+SEC_PERFIL <- 5
+
+# Totes les seccions de l'àmbit, amb els resultats de l'autonòmica (sufix _<id>)
+d3 <- seccions |>
+  full_join(
+    s_aut |>
+      select(codi_seccio, municipi_aut = all_of(AUT$col_municipi), cens, votants,
+             vots_valids, part_final, starts_with("pct_fam_")) |>
+      rename_with(\(x) paste0(x, "_", AUT$id), -c(codi_seccio, municipi_aut)),
+    by = "codi_seccio"
+  ) |>
+  mutate(
+    codi_prov = coalesce(codi_prov, substr(codi_seccio, 1, 2)),
+    municipi = coalesce(municipi, municipi_aut)
+  ) |>
+  select(-provincia) |>
+  left_join(select(read_reference("provincies.csv"), codi_prov, provincia), by = "codi_prov")
+
+# Format llarg: una fila per secció i elecció, columnes comunes
+per_any <- function(yy) {
+  d3 |>
+    filter(!is.na(.data[[paste0("cens_", yy)]])) |>
+    select(codi_seccio, provincia,
+           matches(paste0("^(cens|votants|vots_valids|pct_fam_.+)_", yy, "$"))) |>
+    rename_with(\(x) sub(paste0("_", yy, "$"), "", x)) |>
+    mutate(any = yy)
+}
+# Una família sense cap vot un any no es presentava (NA, no 0)
+llarg <- purrr::map(ANYS, per_any) |>
+  purrr::list_rbind() |>
+  mutate(across(starts_with("pct_fam_"), \(p) if (sum(p, na.rm = TRUE) > 0) p else NA_real_),
+         .by = any)
+
+agrega3 <- function(by = NULL) {
+  llarg |>
+    summarise(
+      across(starts_with("pct_fam_"),
+             \(p) sum(p * vots_valids, na.rm = TRUE) / sum(vots_valids[!is.na(p)])),
+      part = 100 * sum(votants) / sum(cens),
+      .by = c(any, all_of(by))
+    ) |>
+    pivot_longer(c(starts_with("pct_fam_"), part), names_to = "familia", values_to = "pct") |>
+    mutate(familia = sub("^pct_fam_", "", familia), pct = if_else(is.nan(pct), NA, pct)) |>
+    filter(familia %in% c(FAMS_MULTI, "part"))
+}
+tot3 <- agrega3()
+prov3 <- agrega3("provincia")
+
+# Valor total d'una família un any (0 si no es presentava)
+pct3 <- function(f, yy) coalesce(tot3$pct[tot3$familia == f & tot3$any == yy], 0)
+dif3 <- function(f, de, a) pct3(f, a) - pct3(f, de)
+# Canvi de cada família entre dues eleccions, de més pujada a més baixada
+canvis_text <- function(de, a) {
+  fs <- tot3 |>
+    filter(familia != "part", any %in% c(de, a), !is.na(pct)) |>
+    distinct(familia) |>
+    pull(familia)
+  d <- tibble(familia = fs, dif = sapply(fs, dif3, de = de, a = a)) |> arrange(desc(dif))
+  paste0("**", nom_fam(d$familia), "** ", fmt_pp(d$dif), collapse = ", ")
+}
+
+font_eleccions <- paste0(
+  "Font: ", AUT$font, "; Ministeri de l'Interior (generals 2023 i 2026, sense CERA)"
+)
+font_multi <- paste0(font_eleccions, ". Elaboració pròpia.")
+font_perfil <- paste0(font_eleccions, "; INE, Atles de Distribució de Renda de les Llars. Elaboració pròpia.")
+desa_multi <- function(p, nom, titol, ...) {
+  desa_png(p, nom, titol, font = font_multi, dir = dir_png, ...)
+}
+desa_perfil <- function(p, nom, titol, ...) {
+  desa_png(p, nom, titol, font = font_perfil, dir = dir_png, ...)
+}
+
+# Sigles de l'autonòmica per família (per a l'annex)
+sigles_aut <- partits_aut |>
+  filter(!is.na(familia)) |>
+  summarise(sigles = paste(sort(sigles), collapse = ", "), .by = familia)
+```

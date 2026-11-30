@@ -66,6 +66,7 @@ test_that("filtra_ambit i seccions_comparables seleccionen bé", {
   d <- seccions_res()
   expect_equal(nrow(filtra_ambit(d, "espanya")), 6)
   expect_equal(unique(filtra_ambit(d, "catalunya")$codi_prov), "08")
+  expect_equal(nrow(filtra_ambit(d, "pais_valencia")), 0) # cap secció amb codi_ca 17
   expect_error(filtra_ambit(d, "franca"))
   comp <- seccions_comparables(d)
   expect_equal(nrow(comp), 4) # fora la no estable i la de 50 electors
@@ -139,6 +140,12 @@ test_that("etiqueta_variable tradueix i adapta el PSOE a Catalunya", {
     etiqueta_variable("pct_fam_psoe_23", "ca", e, "catalunya"),
     "Vot PSC 2023"
   )
+  expect_equal(
+    etiqueta_variable("pct_fam_psoe_23", "ca", e, "pais_valencia"),
+    "Vot PSPV-PSOE 2023"
+  )
+  # Àmbit sense columna pròpia: noms generals
+  expect_equal(etiqueta_variable("pct_fam_psoe_23", "ca", e, "espanya"), "Vot PSOE 2023")
   expect_equal(
     etiqueta_variable(c("pct_fam_pp_23", "renda_neta_persona"), "es", e),
     c("Voto PP 2023", "Renta por persona")

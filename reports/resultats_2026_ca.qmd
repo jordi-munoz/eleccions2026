@@ -26,7 +26,7 @@ execute:
 {{< include _resultats_setup.qmd >}}
 
 ::: {.callout-note appearance="simple"}
-**`r if (ES_CAT) "Catalunya" else "Espanya"`.** Resultats per mesa de l'escrutini del Ministeri de l'Interior (`r format(max(read_processed("avanc_2026_mesa")$data_fitxer), "%d/%m/%Y")` i matinada següent, 99,99 % escrutat), comparats amb els de les generals del 23 de juliol de 2023. No inclou el vot de l'exterior (CERA). `r if (ES_CAT) "Totes les xifres es refereixen a les quatre províncies catalanes." else ""`
+**`r if (ES_CAT) "Catalunya" else "Espanya"`.** Resultats per mesa de l'escrutini del Ministeri de l'Interior (`r format(max(read_processed("avanc_2026_mesa")$data_fitxer), "%d/%m/%Y")` i matinada següent, 99,99 % escrutat), comparats amb els de les generals del 23 de juliol de 2023. No inclou el vot de l'exterior (CERA). `r if (ES_CAT) "Totes les xifres es refereixen a les quatre províncies catalanes. Els apartats 3 a 5 hi afegeixen les eleccions al Parlament de 2024, mapes interactius per secció censal i el perfil sociodemogràfic del vot." else ""`
 :::
 
 ## Resum
@@ -242,12 +242,29 @@ cat(paste0(
 
 Les correlacions positives indiquen que el partit ha anat millor on la participació ha pujat més; les negatives, que ha anat pitjor. Per la fal·làcia ecològica, això no demostra que els nous votants l'hagin votat, però sí que la mobilització s'ha concentrat en zones on ha crescut.
 
+```{r}
+#| child: !expr if (ES_CAT) c("_multi_setup.qmd", "_autonomiques.qmd", "_mapes_seccions.qmd", "_perfil_vot.qmd")
+```
+
 ## Annex: famílies de partits
 
 ```{r}
 #| label: tbl-families
-#| tbl-cap: "Correspondència de candidatures entre 2023 i 2026 a l'àmbit de l'informe (editable a data/reference/families_partits.csv)."
-taula_families("nota") |>
+#| tbl-cap: !expr if (ES_CAT) "Correspondència de candidatures entre 2023, 2024 (Parlament) i 2026 a l'àmbit de l'informe (editable a data/reference/families_partits.csv i partits_2024.csv)." else "Correspondència de candidatures entre 2023 i 2026 a l'àmbit de l'informe (editable a data/reference/families_partits.csv)."
+t <- if (ES_CAT) taula_families("nota", c(FAMS, "cup")) else taula_families("nota")
+if (ES_CAT) {
+  # Columna de 2024 i famílies que només es presentaven el 2024 (Aliança)
+  t <- t |>
+    mutate(`2024` = sigles_aut$sigles[match(familia, nom_fam(sigles_aut$familia))],
+           .before = `2026`) |>
+    bind_rows(
+      sigles_aut |>
+        filter(!nom_fam(familia) %in% t$familia) |>
+        left_join(filter(partits_aut, !is.na(nota)) |> distinct(familia, nota), by = "familia") |>
+        transmute(familia = nom_fam(familia), `2024` = sigles, nota)
+    )
+}
+t |>
   rename(Família = familia, Notes = nota) |>
   knitr::kable()
 ```

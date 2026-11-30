@@ -103,3 +103,54 @@ queden sense dades (`te_sociodem = FALSE`).
 
 Per comparar un partit concret entre anys cal fer servir `grup`, `partit` o
 les sigles, no els codis.
+
+## Parlament de Catalunya 2024
+
+Fitxers generats per `scripts/07_importa_catalanes_2024.R` a partir dels
+resultats per secció de la Generalitat (sense vot de l'exterior):
+
+| Fitxer | Contingut |
+|---|---|
+| `data/processed/seccions_2024.rds` | Una fila per secció de Catalunya |
+| `data/processed/vots_candidatura_seccio_2024.rds` | Format llarg: `codi_seccio`, `sigles`, `nom`, `vots` |
+| `data/processed/mapa_seccions_<àmbit>.rds` | Contorns simplificats de les seccions de Catalunya (`catalunya`) i del País Valencià (`pais_valencia`) (sf, WGS84): `codi_seccio`, `municipi_ine` (generat per `08_construeix_mapa_seccions.R`) |
+
+| Variable | Descripció |
+|---|---|
+| `codi_seccio`, `codi_prov`, `codi_mun`, `districte`, `seccio` | Com al fitxer integrat |
+| `municipi`, `comarca` | Noms de la Generalitat |
+| `cens` | Cens electoral |
+| `votants_13h`, `votants_18h` | Votants als avanços de les 13h i les 18h |
+| `votants` | Votants finals ("Participació 20:00" = vàlids + nuls) |
+| `vots_blanc`, `vots_nuls`, `vots_candidatures`, `vots_valids` | Com al fitxer integrat |
+| `part_final` | Participació (% sobre el cens) |
+| `pct_fam_<família>` | % sobre vots vàlids de cada família: `psoe` (PSC), `junts`, `erc`, `pp`, `vox`, `sumar_podemos` (Comuns Sumar), `cup` i `alianca` (Aliança Catalana) |
+
+La classificació és a `data/reference/partits_2024.csv` (sigles -> família;
+buida = cap família). Les famílies són les mateixes que les de les generals,
+de manera que `pct_fam_<família>` es pot comparar amb `pct_fam_<família>_23`
+i `_26` del fitxer integrat.
+
+## Corts Valencianes 2023
+
+Fitxers generats per `scripts/09_importa_corts_2023.R` a partir dels resultats
+per secció de la Generalitat Valenciana (eleccions del 28 de maig de 2023,
+sense vot de l'exterior):
+
+| Fitxer | Contingut |
+|---|---|
+| `data/processed/seccions_corts_2023.rds` | Una fila per secció del País Valencià |
+| `data/processed/vots_candidatura_seccio_corts_2023.rds` | Format llarg: `codi_seccio`, `sigles`, `vots` |
+
+| Variable | Descripció |
+|---|---|
+| `codi_seccio`, `codi_prov`, `codi_mun`, `districte`, `seccio` | Com al fitxer integrat (el codi de municipi s'obté del nom) |
+| `municipi_gva` | Nom del municipi al fitxer de la Generalitat |
+| `cens`, `votants`, `vots_nuls`, `vots_blanc` | Del fitxer |
+| `vots_candidatures`, `vots_valids` | Recalculats: suma dels vots de les candidatures (i més els blancs). Al fitxer, el camp CANDIDATURES és un 0,2 % inferior a la suma de les candidatures |
+| `part_final` | Participació (% sobre el cens) |
+| `pct_fam_<família>` | % sobre vots vàlids: `pp`, `psoe` (PSPV-PSOE), `vox`, `sumar_podemos` (Compromís + Unides Podem-EUPV) |
+
+La classificació és a `data/reference/partits_corts_2023.csv`. Als informes,
+aquestes columnes porten el sufix `_23c`.
+

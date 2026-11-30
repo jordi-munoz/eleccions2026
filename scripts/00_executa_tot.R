@@ -10,7 +10,10 @@ scripts <- c(
   "03_importa_sociodem.R",
   "04_construeix_analisi.R",
   "05_importa_resultats_2026.R",
-  "06_construeix_seccions_2023_2026.R"
+  "06_construeix_seccions_2023_2026.R",
+  "07_importa_catalanes_2024.R",
+  "08_construeix_mapa_seccions.R",
+  "09_importa_corts_2023.R"
 )
 
 for (s in scripts) {
@@ -41,6 +44,11 @@ informes <- list(
     qmd = "resultats_2026_ca.qmd", params = c(ambit = "catalunya"),
     html = "resultats_2026_catalunya_ca.html",
     title = "Eleccions generals 2026 a Catalunya: participació i resultats"
+  ),
+  # País Valencià: català amb formes valencianes (params dins del .qmd)
+  list(
+    qmd = "resultats_2026_va.qmd", params = NULL,
+    html = "resultats_2026_pais_valencia_va.html"
   )
 )
 for (inf in informes) {

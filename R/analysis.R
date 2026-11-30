@@ -134,7 +134,10 @@ cor_w <- function(x, y, w) {
 #' - Amb `per_provincia = TRUE`: una correlació per província.
 #' L'interval de confiança (95 %) usa la transformació de Fisher amb la mida
 #' mostral efectiva de Kish, que té en compte la ponderació.
-correlacions <- function(df, vars, y = "dif_18h_adj", per_provincia = FALSE) {
+#'
+#' @param pes Columna de ponderació (per defecte, el cens de 2023).
+correlacions <- function(df, vars, y = "dif_18h_adj", per_provincia = FALSE,
+                         pes = "cens_23") {
   ic <- function(r, n_eff) {
     se <- 1 / sqrt(pmax(n_eff - 3, 1))
     tibble::tibble(
@@ -147,23 +150,23 @@ correlacions <- function(df, vars, y = "dif_18h_adj", per_provincia = FALSE) {
   purrr::map(vars, \(v) {
     d <- df |>
       dplyr::filter(!is.na(.data[[v]]), !is.na(.data[[y]])) |>
-      dplyr::select(codi_prov, provincia, comunitat, cens_23,
-        x = dplyr::all_of(v), y = dplyr::all_of(y)
+      dplyr::select(codi_prov, provincia, comunitat,
+        w = dplyr::all_of(pes), x = dplyr::all_of(v), y = dplyr::all_of(y)
       )
     if (per_provincia) {
       d |>
         dplyr::group_by(codi_prov, provincia, comunitat) |>
         dplyr::filter(dplyr::n() >= 20) |>
-        dplyr::reframe(ic(cor_w(x, y, cens_23), kish(cens_23))) |>
+        dplyr::reframe(ic(cor_w(x, y, w), kish(w))) |>
         dplyr::mutate(variable = v)
     } else {
       d |>
         dplyr::mutate(
-          x = x - stats::weighted.mean(x, cens_23),
-          y = y - stats::weighted.mean(y, cens_23),
+          x = x - stats::weighted.mean(x, w),
+          y = y - stats::weighted.mean(y, w),
           .by = codi_prov
         ) |>
-        dplyr::reframe(ic(cor_w(x, y, cens_23), kish(cens_23))) |>
+        dplyr::reframe(ic(cor_w(x, y, w), kish(w))) |>
         dplyr::mutate(variable = v)
     }
   }) |>

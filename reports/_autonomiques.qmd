@@ -1,0 +1,138 @@
+```{r}
+#| label: setup-autonomiques
+#| include: false
+
+# Apartat de les eleccions autonòmiques de cada comunitat (Parlament 2024 a
+# Catalunya, Corts 2023 al País Valencià). Les dades les prepara
+# _multi_setup.qmd (d3, tot3, prov3, ANYS, AUT...).
+A <- AUT$id
+# Comparacions que es comenten al text i heatmap per província: de
+# l'autonòmica a les generals de 2026
+TXT <- if (ES_CAT) {
+  list(
+    titol = "Les eleccions al Parlament de 2024",
+    intro = "Entre les generals de 2023 i les de 2026 hi va haver les eleccions al Parlament de Catalunya del 12 de maig de 2024. Les dades són els resultats per secció censal de la Generalitat, que no inclouen el vot de l'exterior (CERA). Les famílies de partits són les mateixes que a la resta de l'informe; el 2024 s'hi afegeixen la CUP i Aliança Catalana, que no es van presentar a les generals de 2026 (vegeu l'annex).",
+    avis = "**Són eleccions de tipus diferent.** A Catalunya hi ha un vot dual conegut: una part de l'electorat vota diferent (o no vota) a les autonòmiques i a les generals. Els canvis entre 2024 i les generals d'abans i de després reflecteixen tant canvis d'opinió com aquesta diferència entre àmbits.",
+    titol_31 = "Tres eleccions: 2023, 2024 i 2026",
+    participacio = paste0(
+      "La participació va ser del ", fmt_pct(pct3("part", "23")), " a les generals de 2023, del ",
+      fmt_pct(pct3("part", "24")), " a les autonòmiques de 2024 i del ",
+      fmt_pct(pct3("part", "26")), " a les generals de 2026."
+    ),
+    canvis = c(
+      "De les generals de 2023 a les autonòmiques de 2024" = "23_24",
+      "De les autonòmiques de 2024 a les generals de 2026" = "24_26"
+    ),
+    cap_tres = "% sobre vots vàlids a les tres eleccions (sense CERA). Famílies de partits comparables (vegeu l'annex); sense punt: no es presentava.",
+    titol_32 = "Per província: de 2024 a 2026",
+    cap_heat = "Canvi del % de vot i de la participació entre les autonòmiques de 2024 i les generals de 2026, per província (punts percentuals). Blau: puja; vermell: baixa. Les famílies que no es presentaven un dels dos anys hi compten amb un 0 %; cel·la buida: no es presentava cap dels dos anys. L'escala de colors és la dels partits: la participació hi queda saturada.",
+    titol_heat = "Canvi entre el Parlament 2024 i les generals 2026 (pp)"
+  )
+} else {
+  list(
+    titol = "Les eleccions a les Corts Valencianes de 2023",
+    intro = "Dos mesos abans de les generals de 2023, el 28 de maig, hi va haver les eleccions a les Corts Valencianes. Les dades són els resultats per secció censal de la Generalitat Valenciana, que no inclouen el vot de l'exterior (CERA). Les famílies de partits són les mateixes que en la resta de l'informe: Compromís i Unides Podem-EUPV, que es van presentar per separat a les Corts i junts dins de Sumar en les generals de juliol, es compten conjuntament (vegeu l'annex). Ciutadans, que només es va presentar a les Corts (1,5 %), queda dins dels altres partits.",
+    avis = "**Són eleccions de tipus diferent.** Una part de l'electorat vota diferent (o no vota) en les autonòmiques i en les generals, fins i tot amb només dos mesos de diferència. Els canvis entre les Corts de 2023 i les generals reflectixen tant canvis d'opinió com aquesta diferència entre àmbits.",
+    titol_31 = "Tres eleccions: Corts 2023, generals 2023 i generals 2026",
+    participacio = paste0(
+      "La participació va ser del ", fmt_pct(pct3("part", "23c")),
+      " en les autonòmiques de maig de 2023, del ", fmt_pct(pct3("part", "23")),
+      " en les generals de juliol de 2023 i del ", fmt_pct(pct3("part", "26")),
+      " en les generals de 2026."
+    ),
+    canvis = c(
+      "De les autonòmiques a les generals de 2023" = "23c_23",
+      "De les autonòmiques de 2023 a les generals de 2026" = "23c_26"
+    ),
+    cap_tres = "% sobre vots vàlids en les tres eleccions (sense CERA). Famílies de partits comparables (vegeu l'annex); sense punt: no es presentava.",
+    titol_32 = "Per província: de les Corts de 2023 a les generals de 2026",
+    cap_heat = "Canvi del % de vot i de la participació entre les autonòmiques de 2023 i les generals de 2026, per província (punts percentuals). Blau: puja; roig: baixa. Les famílies que no es presentaven en una de les dos eleccions hi compten amb un 0 %. L'escala de colors és la dels partits: la participació hi queda saturada.",
+    titol_heat = "Canvi entre les Corts 2023 i les generals 2026 (pp)"
+  )
+}
+```
+
+## `r SEC_AUT`. `r TXT$titol`
+
+`r TXT$intro`
+
+::: {.callout-warning appearance="simple"}
+`r TXT$avis`
+:::
+
+### `r SEC_AUT`.1 `r TXT$titol_31`
+
+`r TXT$participacio`
+
+```{r}
+#| label: fig-tres-eleccions
+#| fig-cap: !expr TXT$cap_tres
+#| fig-height: 5.5
+fig_tres <- function() {
+  d <- tot3 |>
+    filter(familia != "part", !is.na(pct)) |>
+    mutate(x = match(any, ANYS))
+  finals <- d |> slice_max(x, n = 1, by = familia)
+  ggplot(d, aes(x, pct, colour = familia)) +
+    geom_line(linewidth = 0.9) +
+    geom_point(size = 2.6) +
+    ggrepel::geom_text_repel(
+      data = finals, aes(label = paste0(nom_fam(familia), " ", fmt_num(pct, 1))),
+      direction = "y", hjust = 0, nudge_x = 0.12, segment.colour = PAL$grid,
+      size = 3.3, min.segment.length = 0, box.padding = 0.15
+    ) +
+    scale_colour_manual(values = color_fam, guide = "none") +
+    scale_x_continuous(breaks = seq_along(ANYS), labels = NOM_ELECCIO[ANYS],
+                       expand = expansion(add = c(0.15, 1.1))) +
+    scale_y_continuous(labels = \(x) paste0(x, " %"), limits = c(0, NA)) +
+    labs(x = NULL, y = tr("% sobre vots vàlids", "% sobre votos válidos")) +
+    theme_informe()
+}
+p <- fig_tres()
+desa_multi(p, "13_tres_eleccions", llista(NOM_ELECCIO), height = 5.8)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0(
+  "- **", names(TXT$canvis), ":** ",
+  sapply(strsplit(TXT$canvis, "_"), \(c) canvis_text(c[1], c[2])), ".",
+  collapse = "\n"
+))
+```
+
+### `r SEC_AUT`.2 `r TXT$titol_32`
+
+```{r}
+#| label: fig-heat-prov-aut
+#| fig-cap: !expr TXT$cap_heat
+#| fig-height: !expr if (ES_CAT) 2.8 else 2.4
+fig_heat_aut <- function() {
+  d <- prov3 |>
+    filter(any %in% c(A, "26")) |>
+    mutate(pct = coalesce(pct, 0), any = if_else(any == A, "de", "a")) |>
+    pivot_wider(names_from = any, values_from = pct) |>
+    filter(de > 0 | a > 0) |>
+    mutate(
+      dif = a - de,
+      nom = if_else(familia == "part", "Participació", nom_fam(familia)),
+      nom = factor(nom, levels = c("Participació", nom_fam(FAMS_MULTI))),
+      provincia = forcats::fct_rev(factor(provincia))
+    )
+  # Escala segons els partits: la participació (canvis molt més grans) se satura
+  lim <- ceiling(max(abs(d$dif[d$familia != "part"])))
+  ggplot(d, aes(nom, provincia, fill = dif)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = fmt_num(dif, 1)), size = 2.8, colour = PAL$text) +
+    scale_fill_dif(limit = lim, name = "pp") +
+    scale_x_discrete(position = "top", labels = \(x) stringr::str_wrap(x, 10)) +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank())
+}
+p <- fig_heat_aut()
+desa_multi(p, paste0("14_canvi_provincia_", A, "_26"), TXT$titol_heat,
+           height = if (ES_CAT) 3.2 else 2.8, width = 10)
+p
+```
