@@ -16,7 +16,10 @@ load_project_functions()
 
 TOLERANCIA_M <- 25 # tolerància de simplificació (metres)
 # Codi de comunitat de l'INE (camp CCA; no coincideix amb el del Ministeri)
-CCA_INE <- c(catalunya = "09", pais_valencia = "10", euskadi = "16", navarra = "15")
+CCA_INE <- c(
+  catalunya = "09", pais_valencia = "10", euskadi = "16", navarra = "15",
+  illes_balears = "04"
+)
 
 shp <- list.files(paths$mapes,
   pattern = "^SECC_CE_.*[.]shp$", recursive = TRUE, full.names = TRUE

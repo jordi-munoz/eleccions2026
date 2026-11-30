@@ -1,0 +1,268 @@
+---
+title: "Eleccions generals 2026 a les Illes Balears: participació i resultats"
+subtitle: "On s'ha mobilitzat més l'electorat i on han crescut o baixat els partits, per secció censal"
+date: today
+date-format: "D/M/YYYY"
+lang: ca
+params:
+  ambit: illes_balears
+  lang: ca
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 5.5
+    fig-dpi: 150
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+{{< include _resultats_setup.qmd >}}
+
+```{r}
+#| include: false
+# Informe de les Illes Balears, en català. Comparteix els càlculs i els gràfics
+# amb resultats_2026_ca.qmd (_resultats_setup.qmd) i els apartats
+# d'autonòmiques, mapes i perfil del vot amb els altres informes de comunitat.
+# Com que les Illes són una sola província, l'illa fa de "província": totes les
+# comparacions entre seccions es fan dins de cada illa.
+stopifnot(ES_IB, LANG == "ca")
+```
+
+::: {.callout-note appearance="simple"}
+**Illes Balears.** Resultats per mesa de l'escrutini del Ministeri de l'Interior (`r format(max(read_processed("avanc_2026_mesa")$data_fitxer), "%d/%m/%Y")` i matinada següent, 99,99 % escrutat), comparats amb els de les generals del 23 de juliol de 2023. No inclou el vot de l'exterior (CERA). Com que les Illes Balears són una sola província, **les comparacions entre seccions es fan dins de cada illa** (Mallorca, Menorca, Eivissa i Formentera). Els apartats 3 a 5 hi afegeixen les eleccions al Parlament de les Illes Balears de 2023, mapes interactius per secció censal i el perfil sociodemogràfic del vot.
+:::
+
+## Resum
+
+- **La participació ha passat del `r fmt_pct(totals$part_23)` al `r fmt_pct(totals$part_26)`** (`r fmt_pp(totals$dif_part)`). Per illes, on més ha pujat és a `r llista(per_prov |> slice_max(dif_part, n = n_top) |> pull(provincia))` i on menys, a `r llista(per_prov |> slice_min(dif_part, n = n_top) |> pull(provincia))`.
+- **On s'ha mobilitzat més l'electorat?** Dins de cada illa, la pujada ha estat `r if (r_conv < 0) "més gran on el 2023 s'havia votat menys" else "més gran on el 2023 ja s'havia votat més"` (`r fr(r_conv)`)`r if (r_conv < 0) ": les zones de baixa participació s'han acostat a la resta" else ""`. A més, `r frase_part(top_cor(filter(cor_part, variable != "part_final_23"), 1)$etiqueta, top_cor(filter(cor_part, variable != "part_final_23"), 1)$r)`.
+- **Resultats:** `r llista(paste0(nom_fam(FAMS), " ", sapply(FAMS, \(f) fmt_pp(totals[[paste0("dif_", f)]]))))`.
+- **Qui ha capitalitzat la mobilització?** El canvi que més s'associa a la pujada de la participació és el de **`r nom_fam(cor_mob$familia[1])`** (`r fr(cor_mob$r[1])`); el que menys, el de **`r nom_fam(cor_mob$familia[nrow(cor_mob)])`** (`r fr(cor_mob$r[nrow(cor_mob)])`).
+
+## Dades i mètode
+
+- **Unitat d'anàlisi:** la secció censal. Per comparar 2023 i 2026 es fan servir les seccions que no s'han redibuixat (el cens no ha canviat més d'un ±15 %), amb 100 electors o més i votants els dos anys: `r fmt_num(nrow(base), 0)` seccions, el `r fmt_pct(pct_cens_base, 0)` del cens. Els totals i les xifres per illa inclouen totes les seccions.
+- **Dins de cada illa:** totes les comparacions entre seccions es fan dins de cada illa (correlacions sobre les desviacions respecte de la mitjana de l'illa; quintils calculats a cada illa). Així, les diferències entre illes no es barregen amb les diferències entre barris i pobles. Formentera, amb `r sum(base$provincia == "Formentera")` seccions comparables, hi pesa molt poc.
+- **Perfil de cada secció:** vot de 2023 a cada partit i indicadors de l'INE (2024): renda neta per persona, població de 65 anys o més, població estrangera, llars unipersonals i mida del municipi.
+- **Resultats dels partits:** % sobre vots vàlids. Alguns partits s'han reconfigurat entre eleccions, de manera que es comparen *famílies* (vegeu l'annex): Més per Mallorca-Més per Menorca-Sumar 2023 amb Ara Més-EU-MS 2026.
+
+::: {.callout-warning collapse="true"}
+## Com s'han de llegir aquests resultats
+
+- **Són dades agregades, no individuals.** Que un partit creixi més on hi havia més vot a un altre partit no vol dir que els seus votants s'hagin passat de l'un a l'altre (fal·làcia ecològica). Indica *on* s'han produït els canvis, no *qui* els ha fet.
+- **Regressió a la mitjana.** Els partits tendeixen a baixar més on eren més forts i a pujar més on eren més febles. Les correlacions del canvi d'un partit amb el seu propi vot de 2023 s'han de llegir amb aquesta precaució.
+- **Correlacions, no causes.** Les variables estan relacionades entre elles (renda, edat, mida del municipi...). El model de la secció 1.4 les considera totes alhora per a la participació.
+:::
+
+## 1. Participació
+
+### 1.1 Per illa
+
+```{r}
+#| label: fig-part-prov
+#| fig-cap: "Participació (sense CERA) el 2023 i el 2026 a cada illa, ordenat pel canvi."
+#| fig-height: 2.8
+p <- fig_part_prov()
+desa(p, "01_participacio_illa", "Participació el 2023 i el 2026", height = 3.4)
+p
+```
+
+### 1.2 On ha pujat més la participació?
+
+Correlació, dins de cada illa, entre el perfil de cada secció i el canvi de participació. Un valor positiu vol dir que la participació ha pujat més on el valor de la variable era més alt.
+
+```{r}
+#| label: fig-cor-part
+#| fig-cap: "Correlació intrainsular (r, ponderada pel cens) entre el perfil de la secció i el canvi de participació 2023-2026. Línies: interval de confiança del 95 %."
+#| fig-height: 4.5
+p <- fig_cor_part()
+desa(p, "02_correlacions_participacio", "On ha pujat més la participació?", height = 5)
+p
+```
+
+**Les relacions més fortes:**
+
+```{r}
+#| results: asis
+cc <- top_cor(cor_part, 5)
+cat(paste0("- ", purrr::map2_chr(cc$etiqueta, cc$r, frase_part), ".", collapse = "\n"))
+```
+
+### 1.3 Per quintils i per mida del municipi
+
+Canvi de participació de les seccions de cada quintil respecte de la mitjana de la seva illa. Q1 són el 20 % de seccions de l'illa amb el valor més baix de la variable i Q5, el 20 % amb el més alt.
+
+```{r}
+#| label: fig-q-part-vot
+#| fig-cap: "Canvi de participació respecte de l'illa segons el vot de 2023. Barres: interval de confiança del 95 %."
+#| fig-height: 4.5
+p <- fig_quintils(q_part_vot)
+desa(p, "03_participacio_vot2023", "Canvi de participació segons el vot de 2023", height = 5)
+p
+```
+
+```{r}
+#| label: fig-q-part-sd
+#| fig-cap: "Canvi de participació respecte de l'illa segons el perfil sociodemogràfic (INE, 2024). Barres: interval de confiança del 95 %."
+#| fig-height: 6
+p <- fig_quintils(q_part_sd, ncol = 2)
+desa(p, "04_participacio_sociodemografia", "Canvi de participació segons el perfil sociodemogràfic",
+     height = 6.5)
+p
+```
+
+```{r}
+#| label: fig-mida-part
+#| fig-cap: "Canvi de participació respecte de l'illa segons la mida del municipi. Barres: interval de confiança del 95 %."
+#| fig-height: 4
+p <- fig_mida(q_part_mida)
+desa(p, "05_participacio_mida", "Canvi de participació segons la mida del municipi", height = 4.5)
+p
+```
+
+### 1.4 Tot alhora
+
+Moltes d'aquestes variables van juntes: els barris de renda baixa són també els que votaven menys. Per separar-ne els efectes, el model següent estima el canvi de participació amb totes les variables alhora (dins de cada illa, estandarditzades: cada coeficient és l'efecte d'una desviació típica més). S'hi presenta amb i sense controlar per la participació de 2023.
+
+```{r}
+#| label: fig-coef
+#| fig-cap: "Coeficients estandarditzats d'una regressió del canvi de participació amb efectes fixos d'illa (ponderada pel cens). Línies: interval de confiança del 95 %."
+#| fig-height: 4.5
+p <- fig_coef()
+desa(p, "06_model_participacio", "Canvi de participació: efectes a igualtat de la resta", height = 5)
+p
+```
+
+```{r}
+#| include: false
+b_conv <- coef_part |> filter(x == "part_final_23") |> pull(estimate)
+coef_amb <- coef_part |> filter(model == MODELS[2], x != "part_final_23") |>
+  arrange(desc(abs(estimate)))
+coef_sense <- coef_part |> filter(model == MODELS[1]) |>
+  arrange(desc(abs(estimate)))
+r2_amb <- unique(coef_part$r2_within[coef_part$model == MODELS[2]])
+# La participació de 2023 és el factor amb més pes del model amb control?
+conv_domina <- abs(b_conv) > abs(coef_amb$estimate[1])
+```
+
+- **`r if (conv_domina) "La convergència és el factor dominant." else "La participació de 2023."`** Una desviació típica més de participació el 2023 s'associa a `r fmt_pp(b_conv)` de canvi, a igualtat de la resta. El model explica el `r fmt_num(100 * r2_amb, 0)` % de la variació dins de cada illa.
+- **Sense aquest control,** la variable amb més pes és `r minuscula(coef_sense$etiqueta[1])` (`r fmt_num(coef_sense$estimate[1], 2)` pp per desviació). **Amb el control,** és `r minuscula(coef_amb$etiqueta[1])` (`r fmt_num(coef_amb$estimate[1], 2)`), seguida de `r minuscula(coef_amb$etiqueta[2])` (`r fmt_num(coef_amb$estimate[2], 2)`).
+- Les variables que canvien molt entre els dos models actuen sobretot *a través* de la participació de 2023.
+
+## 2. Resultats
+
+### 2.1 Resultat global
+
+```{r}
+#| label: fig-resultats
+#| fig-cap: "% sobre vots vàlids el 2023 i el 2026 (sense CERA). Famílies de partits comparables (vegeu l'annex)."
+#| fig-height: 3.2
+p <- fig_resultats()
+desa(p, "07_resultats", "Resultats 2023 i 2026", height = 3.6)
+p
+```
+
+SALF (Se Acabó La Fiesta) no es presentava el 2023: el seu canvi és el seu resultat de 2026. Més per Mallorca i Més per Menorca es van presentar el 2023 dins de Sumar i el 2026 a la candidatura Ara Més-EU-MS: es comparen conjuntament.
+
+### 2.2 Per illa
+
+```{r}
+#| label: fig-heat-prov
+#| fig-cap: "Canvi del % de vot 2023-2026 per illa (punts percentuals). Blau: puja; vermell: baixa. Escala saturada al percentil 95."
+#| fig-height: 2.6
+p <- fig_heat_prov()
+desa(p, "08_canvi_illa", "Canvi del % de vot per illa (pp)", height = 3, width = 8)
+p
+```
+
+`r nota_absents`
+
+### 2.3 On han crescut i on han baixat els partits
+
+Correlació, dins de cada illa, entre el canvi del % de vot de cada partit i el perfil de la secció. Un valor positiu (blau) vol dir que el partit ha anat millor (ha pujat més o baixat menys) on el valor de la variable era més alt.
+
+```{r}
+#| label: fig-heat-cor
+#| fig-cap: "Correlació intrainsular (r, ponderada pel cens) entre el canvi del % de vot de cada partit i el perfil de la secció."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_heat_cor()
+desa(p, "09_correlacions_partits", "On han crescut i on han baixat els partits", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0("- ", purrr::map_chr(FAMS, descriu_fam), collapse = "\n"))
+```
+
+### 2.4 Renda i mida del municipi
+
+```{r}
+#| label: fig-fam-renda
+#| fig-cap: "Canvi del % de vot respecte de l'illa per quintil de renda per persona dins de cada illa (Q1: renda més baixa; Q5: més alta). Barres: interval de confiança del 95 %."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_renda, "Quintil de renda")
+desa(p, "10_partits_renda", "Canvi del % de vot segons la renda", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| label: fig-fam-mida
+#| fig-cap: "Canvi del % de vot respecte de l'illa segons la mida del municipi (de menys de 1.000 a més de 500.000 habitants)."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_mida()
+desa(p, "11_partits_mida", "Canvi del % de vot segons la mida del municipi", height = 3.8, width = 10.5)
+p
+```
+
+### 2.5 Qui ha capitalitzat la mobilització?
+
+Canvi del % de vot de cada partit segons el quintil de pujada de la participació dins de cada illa. Si un partit va millor a les seccions on més ha pujat la participació (Q5), la mobilització l'ha afavorit.
+
+```{r}
+#| label: fig-fam-mob
+#| fig-cap: "Canvi del % de vot respecte de l'illa per quintil de canvi de participació (Q1: on menys ha pujat; Q5: on més). Barres: interval de confiança del 95 %."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_part, "Quintil de pujada de la participació")
+desa(p, "12_partits_mobilitzacio", "Canvi del % de vot segons la pujada de la participació",
+     height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0(
+  "- **", nom_fam(cor_mob$familia), "**: ", fr(cor_mob$r), ".",
+  collapse = "\n"
+))
+```
+
+Les correlacions positives indiquen que el partit ha anat millor on la participació ha pujat més; les negatives, que ha anat pitjor. Per la fal·làcia ecològica, això no demostra que els nous votants l'hagin votat, però sí que la mobilització s'ha concentrat en zones on ha crescut.
+
+```{r}
+#| child: !expr c("_multi_setup.qmd", "_autonomiques.qmd", "_mapes_seccions.qmd", "_perfil_vot.qmd")
+```
+
+## Annex: famílies de partits
+
+```{r}
+#| label: tbl-families
+#| tbl-cap: "Correspondència de candidatures entre el Parlament de 2023, les generals de 2023 i les de 2026 a les Illes Balears (editable a data/reference/families_partits.csv i partits_illes_2023.csv)."
+taula_families("nota") |>
+  mutate(`Parlament 2023` = sigles_aut$sigles[match(familia, nom_fam(sigles_aut$familia))],
+         .before = `2023`) |>
+  mutate(across(c(`Parlament 2023`, `2023`, `2026`), \(x) dplyr::coalesce(dplyr::na_if(x, ""), "–"))) |>
+  rename(Família = familia, `Generals 2023` = `2023`, `Generals 2026` = `2026`, Notes = nota) |>
+  knitr::kable()
+```

@@ -8,6 +8,16 @@
 # ANYS, AUT...).
 A <- AUT$id
 part_txt <- function(...) fmt_pct(pct3("part", ...))
+# % sobre vots vàlids d'unes sigles a l'autonòmica (per als textos)
+pct_sigles_aut <- function(sigles) {
+  v <- read_processed(sub("^seccions_", "vots_candidatura_seccio_", AUT$fitxer))
+  100 * sum(v$vots[v$sigles %in% sigles]) / sum(s_aut$vots_valids)
+}
+pct_pi_cs <- if (ES_IB) {
+  c(pi = pct_sigles_aut(c("EL PI", "EPIC-EL PI")), cs = pct_sigles_aut("CS"))
+} else {
+  c(pi = NA, cs = NA)
+}
 TXT <- list(
   catalunya = list(
     titol = "Les eleccions al Parlament de 2024",
@@ -78,6 +88,32 @@ TXT <- list(
     ),
     cap_tres = "% sobre votos válidos en las tres elecciones (sin CERA). Familias de partidos comparables (véase el anexo); sin punto: no se presentaba.",
     titol_32 = NULL # una sola província: sense mapa de calor per províncies
+  ),
+  illes_balears = list(
+    titol = "Les eleccions al Parlament de les Illes Balears de 2023",
+    intro = paste0(
+      "Dos mesos abans de les generals de 2023, el 28 de maig, hi va haver les eleccions al Parlament de les Illes Balears. ",
+      "Les dades són els resultats per secció censal de l'IBESTAT, que no inclouen el vot de l'exterior (CERA). ",
+      "Les famílies de partits són les mateixes que a la resta de l'informe: Més per Mallorca, Més per Menorca i Unidas Podemos, ",
+      "que es van presentar per separat al Parlament i junts dins de Sumar a les generals de juliol, es compten conjuntament; ",
+      "el PP hi inclou Sa Unió de Formentera, i el PSIB-PSOE, la coalició amb Gent per Formentera (vegeu l'annex). ",
+      "El Pi (", fmt_pct(pct_pi_cs[["pi"]]), ") i Ciutadans (", fmt_pct(pct_pi_cs[["cs"]]),
+      "), que no es van presentar a les generals de 2026, queden dins dels altres partits."
+    ),
+    avis = "**Són eleccions de tipus diferent.** Una part de l'electorat vota diferent (o no vota) a les autonòmiques i a les generals, fins i tot amb només dos mesos de diferència. Els canvis entre el Parlament de 2023 i les generals reflecteixen tant canvis d'opinió com aquesta diferència entre àmbits.",
+    titol_31 = "Tres eleccions: Parlament 2023, generals 2023 i generals 2026",
+    participacio = paste0(
+      "La participació va ser del ", part_txt("23i"), " a les autonòmiques de maig de 2023, del ",
+      part_txt("23"), " a les generals de juliol de 2023 i del ", part_txt("26"), " a les generals de 2026."
+    ),
+    canvis = c(
+      "De les autonòmiques a les generals de 2023" = "23i_23",
+      "De les autonòmiques de 2023 a les generals de 2026" = "23i_26"
+    ),
+    cap_tres = "% sobre vots vàlids a les tres eleccions (sense CERA). Famílies de partits comparables (vegeu l'annex); sense punt: no es presentava.",
+    titol_32 = "Per illa: del Parlament de 2023 a les generals de 2026",
+    cap_heat = "Canvi del % de vot i de la participació entre les autonòmiques de 2023 i les generals de 2026, per illa (punts percentuals). Blau: puja; vermell: baixa. Les famílies que no es presentaven en una de les dues eleccions hi compten amb un 0 %. L'escala de colors és la dels partits: la participació hi queda saturada.",
+    titol_heat = "Canvi entre el Parlament 2023 i les generals 2026 (pp)"
   )
 )[[AMBIT]]
 n_prov_aut <- dplyr::n_distinct(prov3$provincia)

@@ -4,7 +4,8 @@
 
 # Part comuna dels informes de resultats 2026 (inclosa des de
 # resultats_2026_ca.qmd i resultats_2026_es.qmd). Paràmetres:
-#   params$ambit: "espanya", "catalunya", "pais_valencia", "euskadi" o "navarra"
+#   params$ambit: "espanya", "catalunya", "pais_valencia", "euskadi", "navarra"
+#                 o "illes_balears"
 #   params$lang:  "ca", "va" (català amb formes valencianes) o "es"
 
 library(dplyr)
@@ -20,20 +21,38 @@ ES_CAT <- AMBIT == "catalunya"
 ES_PV <- AMBIT == "pais_valencia"
 ES_EUS <- AMBIT == "euskadi"
 ES_NAV <- AMBIT == "navarra"
+# Illes Balears: una sola província; les comparacions es fan dins de cada illa
+ES_IB <- AMBIT == "illes_balears"
 # El valencià comparteix els textos generats en català; vv() tria la variant
 # valenciana on és diferent (vore, tindre, -ix...). Els demostratius, en la forma
 # aquest/aquesta (no este/esta)
 LANG_BASE <- if (LANG == "es") "es" else "ca"
-tr <- function(ca, es) if (LANG == "es") es else ca
+# A les Illes Balears, la unitat de les comparacions és l'illa: els textos
+# comuns que parlen de "província" s'hi adapten automàticament
+u_ <- function(x) {
+  if (!ES_IB || !is.character(x)) return(x)
+  canvis <- c(
+    "intraprovincial" = "intrainsular",
+    "cada província" = "cada illa", "cada provincia" = "cada isla",
+    "seva província" = "seva illa", "seua província" = "seua illa",
+    "su provincia" = "su isla",
+    "respecte de la província" = "respecte de l'illa",
+    "respecto de la provincia" = "respecto de la isla",
+    "fixos de província" = "fixos d'illa", "fijos de provincia" = "fijos de isla"
+  )
+  for (k in names(canvis)) x <- gsub(k, canvis[[k]], x, fixed = TRUE)
+  x
+}
+tr <- function(ca, es) u_(if (LANG == "es") es else ca)
 vv <- function(ca, va) if (LANG == "va") va else ca
 # Text en les tres variants dels apartats comuns dels informes de comunitat
-txt <- function(ca, es, va = ca) if (LANG == "es") es else if (LANG == "va") va else ca
+txt <- function(ca, es, va = ca) u_(if (LANG == "es") es else if (LANG == "va") va else ca)
 NOM_AMBIT <- if (LANG_BASE == "es") {
   c(espanya = "España", catalunya = "Cataluña", pais_valencia = "Comunitat Valenciana",
-    euskadi = "País Vasco", navarra = "Navarra")[[AMBIT]]
+    euskadi = "País Vasco", navarra = "Navarra", illes_balears = "Illes Balears")[[AMBIT]]
 } else {
   c(espanya = "Espanya", catalunya = "Catalunya", pais_valencia = "País Valencià",
-    euskadi = "País Basc", navarra = "Navarra")[[AMBIT]]
+    euskadi = "País Basc", navarra = "Navarra", illes_balears = "Illes Balears")[[AMBIT]]
 }
 
 # Famílies de partits ---------------------------------------------------------
@@ -76,6 +95,11 @@ if (LANG_BASE == "es") {
     left_join(select(read_reference("provincies.csv"), codi_prov, provincia = provincia_es),
               by = "codi_prov")
 }
+# Illes Balears: l'illa fa de "província" (codi_prov i provincia)
+NOMS_ILLA <- c(mallorca = "Mallorca", menorca = "Menorca",
+               eivissa = tr("Eivissa", "Ibiza"), formentera = "Formentera")
+municipis_illa <- if (ES_IB) read_reference("illes_balears_municipis.csv")
+if (ES_IB) seccions <- agrupa_per_illa(seccions, municipis_illa, NOMS_ILLA)
 totals <- agrega_resultats(seccions, FAMS)
 per_prov <- agrega_resultats(seccions, FAMS, by = "provincia")
 n_top <- if (nrow(per_prov) <= 4) 1 else 3 # províncies a citar al resum

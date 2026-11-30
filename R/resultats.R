@@ -68,7 +68,10 @@ filtra_ambit <- function(df, ambit = c("espanya", names(CODI_CA_AMBIT))) {
 }
 
 #' Codis de comunitat (Ministeri de l'Interior) dels àmbits territorials
-CODI_CA_AMBIT <- c(catalunya = "09", pais_valencia = "17", euskadi = "14", navarra = "13")
+CODI_CA_AMBIT <- c(
+  catalunya = "09", pais_valencia = "17", euskadi = "14", navarra = "13",
+  illes_balears = "04"
+)
 
 #' Seccions comparables entre 2023 i 2026
 #'

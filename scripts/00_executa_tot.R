@@ -14,7 +14,8 @@ scripts <- c(
   "07_importa_catalanes_2024.R",
   "08_construeix_mapa_seccions.R",
   "09_importa_corts_2023.R",
-  "10_importa_euskal_herria.R"
+  "10_importa_euskal_herria.R",
+  "11_importa_illes_2023.R"
 )
 
 for (s in scripts) {
@@ -61,6 +62,11 @@ informes <- list(
     qmd = "resultats_2026_es_comunitat.qmd", params = c(ambit = "navarra"),
     html = "resultats_2026_navarra_es.html",
     title = "Elecciones generales 2026 en Navarra: participación y resultados"
+  ),
+  # Illes Balears, en català (params dins del .qmd)
+  list(
+    qmd = "resultats_2026_ib.qmd", params = NULL,
+    html = "resultats_2026_illes_balears_ca.html"
   )
 )
 for (inf in informes) {

@@ -147,6 +147,23 @@ parell_extrem <- function(yy, signe = 1) {
   paste0(d$nom_y, i_, d$nom_x, " (", fr(d$r), ")")
 }
 
+# Pestanyes amb un gràfic cadascuna. Cada gràfic es fa en un fragment fill
+# (knit_child): si s'imprimeixen en un bucle d'un fragment "asis", knitr els
+# col·loca una pestanya més avall i la primera queda buida.
+pestanyes_grafics <- function(titols, grafics, alt, ample) {
+  entorn <- new.env()
+  entorn$grafics <- grafics
+  trossos <- purrr::map_chr(seq_along(grafics), \(k) {
+    knitr::knit_child(text = c(
+      paste0("#### ", titols[[k]]), "",
+      sprintf("```{r, echo=FALSE, fig.height=%s, fig.width=%s}", alt, ample),
+      sprintf("grafics[[%d]]", k),
+      "```", ""
+    ), envir = entorn, quiet = TRUE)
+  })
+  cat(trossos, sep = "\n")
+}
+
 # Textos que canvien amb el nombre d'eleccions i la variant
 n_eleccions <- if (length(ANYS) == 3) "tres" else txt("dues", "dos", "dos")
 dues <- txt("dues", "dos", "dos")
@@ -154,8 +171,8 @@ les <- txt("les", "las")
 roig <- txt("vermell", "rojo", "roig")
 mida <- txt("mida", "tamaño", "grandària")
 en_ambit <- txt(
-  if (ES_PV) "al País Valencià" else paste("a", NOM_AMBIT),
-  if (ES_EUS) "en el País Vasco" else paste("en", NOM_AMBIT)
+  if (ES_PV) "al País Valencià" else if (ES_IB) "a les Illes Balears" else paste("a", NOM_AMBIT),
+  if (ES_EUS) "en el País Vasco" else if (ES_IB) "en las Illes Balears" else paste("en", NOM_AMBIT)
 )
 alt_fig_cor <- 1.4 + 0.42 * (length(FAMS_MULTI) + 1)
 cap_estabilitat <- txt(
@@ -230,8 +247,6 @@ cat(paste0("- ", purrr::map_chr(c("part", FAMS_MULTI), descriu_perfil), collapse
 
 ```{r}
 #| results: asis
-#| fig-height: 5.5
-#| fig-width: 10
 fig_q_perfil <- function(v) {
   d <- q_perfil |>
     filter(variable == v) |>
@@ -263,16 +278,13 @@ pestanyes <- c(
   pct_estrangera = txt("Població estrangera", "Población extranjera"),
   mida_mun = txt("Mida del municipi", "Tamaño del municipio", "Grandària del municipi")
 )
-for (k in seq_along(pestanyes)) {
-  v <- names(pestanyes)[k]
-  cat("\n\n#### ", pestanyes[[k]], "\n\n", sep = "")
+grafics_q <- purrr::imap(names(pestanyes), \(v, k) {
   p <- fig_q_perfil(v)
   desa_perfil(p, sprintf("16_perfil_%d_%s", k, v),
               paste(txt("Vot segons", "Voto según"), minuscula(pestanyes[[k]])),
               height = 6, width = 11)
-  print(p)
-}
-cat("\n\n")
+})
+pestanyes_grafics(pestanyes, grafics_q, alt = 5.5, ample = 10)
 ```
 
 :::
@@ -326,8 +338,6 @@ pc <- function(i) fmt_num(100 * r2_26$r2_within[i], 0)
 
 ```{r}
 #| results: asis
-#| fig-height: 5
-#| fig-width: 7.5
 fig_parells <- function(yy) {
   ys <- ys_any(yy)
   d <- cor_parells |>
@@ -343,15 +353,13 @@ fig_parells <- function(yy) {
     theme_informe(base_size = 10) +
     theme(panel.grid = element_blank())
 }
-for (yy in rev(ANYS)) {
-  cat("\n\n#### ", NOM_ELECCIO[[yy]], "\n\n", sep = "")
+grafics_parells <- purrr::map(rev(ANYS), \(yy) {
   p <- fig_parells(yy)
   desa_perfil(p, paste0("18_correlacions_partits_", yy),
               paste(txt("Correlació entre partits,", "Correlación entre partidos,"), NOM_ELECCIO[[yy]]),
               height = 5.5, width = 8)
-  print(p)
-}
-cat("\n\n")
+})
+pestanyes_grafics(NOM_ELECCIO[rev(ANYS)], grafics_parells, alt = 5, ample = 7.5)
 ```
 
 :::

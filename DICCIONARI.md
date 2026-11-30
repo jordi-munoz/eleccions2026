@@ -179,3 +179,25 @@ La classificació és a `data/reference/partits_euskadi_2024.csv` i
 `_24` (País Basc) i `_23n` (Navarra). La família `gbai` (Geroa Bai) s'afegeix
 també al fitxer integrat (`pct_fam_gbai_23`, `pct_fam_gbai_26`).
 
+## Parlament de les Illes Balears 2023
+
+Fitxers generats per `scripts/11_importa_illes_2023.R` a partir dels cubs de
+l'IBESTAT de les eleccions del 28 de maig de 2023 (participació i vots de cada
+candidatura per secció), sense vot de l'exterior:
+
+| Fitxer | Contingut |
+|---|---|
+| `data/processed/seccions_illes_2023.rds` | Una fila per secció de les Illes Balears |
+| `data/processed/vots_candidatura_seccio_illes_2023.rds` | Format llarg: `codi_seccio`, `sigles`, `nom`, `vots` |
+
+| Variable | Descripció |
+|---|---|
+| `codi_seccio`, `codi_prov`, `codi_mun`, `districte`, `seccio`, `municipi` | Com al fitxer integrat (el nom del municipi, de l'IBESTAT) |
+| `cens`, `votants`, `vots_nuls`, `vots_blanc`, `vots_candidatures`, `vots_valids` | Electors, votants i vots de la secció |
+| `part_final` | Participació (% sobre el cens) |
+| `pct_fam_<família>` | % sobre vots vàlids: `pp` (PP i Sa Unió de Formentera), `psoe` (PSIB-PSOE i GxF+PSIB-PSOE), `vox`, `sumar_podemos` (Més per Mallorca, Més per Menorca i Unidas Podemos) |
+
+La classificació és a `data/reference/partits_illes_2023.csv`, i l'illa de
+cada municipi, a `data/reference/illes_balears_municipis.csv`. Als informes,
+aquestes columnes porten el sufix `_23i`.
+

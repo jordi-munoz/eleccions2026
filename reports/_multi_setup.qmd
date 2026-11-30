@@ -10,8 +10,10 @@
 #   · País Valencià: Corts 2023 (maig), generals 2023 (juliol) i generals 2026
 #   · País Basc: generals 2023, Parlament Basc 2024 i generals 2026
 #   · Navarra: Parlament de Navarra 2023 (maig), generals 2023 i 2026
+#   · Illes Balears: Parlament 2023 (maig), generals 2023 i 2026
 # Les eleccions s'identifiquen pel sufix de les columnes ("23", "24", "26";
-# "23c" per a les Corts i "23n" per al Parlament de Navarra) i s'ordenen
+# "23c" per a les Corts, "23n" per al Parlament de Navarra i "23i" per al de les
+# Illes Balears) i s'ordenen
 # cronològicament a ANYS.
 
 # Eleccions autonòmiques de cada comunitat
@@ -35,6 +37,11 @@ AUT <- list(
     id = "23n", fitxer = "seccions_navarra_2023", partits = "partits_navarra_2023.csv",
     nom = "Parlamento de Navarra 2023", frase = "el Parlamento de Navarra de 2023", curt = "Parl. 23",
     font = "Gobierno de Navarra (resultados por mesa de las elecciones al Parlamento de Navarra 2023)"
+  ),
+  illes_balears = list(
+    id = "23i", fitxer = "seccions_illes_2023", partits = "partits_illes_2023.csv",
+    nom = "Parlament 2023", frase = "el Parlament de 2023", curt = "Parl. 23",
+    font = "IBESTAT (resultats per secció de les eleccions al Parlament de les Illes Balears 2023)"
   )
 )[[AMBIT]]
 s_aut <- read_processed(AUT$fitxer)
@@ -94,6 +101,8 @@ d3 <- seccions |>
   select(-provincia) |>
   left_join(select(read_reference("provincies.csv"), codi_prov, provincia = all_of(col_prov)),
             by = "codi_prov")
+# Illes Balears: l'illa fa de província (com a _resultats_setup.qmd)
+if (ES_IB) d3 <- agrupa_per_illa(d3, municipis_illa, NOMS_ILLA)
 
 # Format llarg: una fila per secció i elecció, columnes comunes
 per_any <- function(yy) {

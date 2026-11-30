@@ -40,7 +40,7 @@ bbox_mapa <- sf::st_bbox(mapa_geo)
 alt_mapa <- if (ES_PV) 780 else 620
 font_aut_mapa <- c(
   catalunya = "Generalitat de Catalunya", pais_valencia = "Generalitat Valenciana",
-  euskadi = "Gobierno Vasco", navarra = "Gobierno de Navarra"
+  euskadi = "Gobierno Vasco", navarra = "Gobierno de Navarra", illes_balears = "IBESTAT"
 )[[AMBIT]]
 atribucio_mapa <- paste0(
   txt("Contorns: INE (2026) · Resultats: ", "Contornos: INE (2026) · Resultados: "),
@@ -50,6 +50,8 @@ n_sense_mapa <- sum(!(d3$codi_seccio[d3$a_2026 %in% TRUE] %in% mapa_geo$codi_sec
 
 n_eleccions <- if (length(ANYS) == 3) "tres" else txt("dues", "dos", "dos")
 anys_anteriors <- llista(NOM_FRASE[setdiff(ANYS, "26")])
+# "de" + eleccions anteriors, amb la contracció de + el = del ("del Parlament")
+de_anys_anteriors <- gsub("^de el ", "del ", paste0("de ", anys_anteriors))
 c1 <- COMPARACIONS[[1]]
 per_defecte <- paste0("entre ", NOM_FRASE[[c1[1]]], txt(" i ", " y "), NOM_FRASE[[c1[2]]])
 ```
@@ -70,7 +72,7 @@ script_mapa_seccions(mapa_geo, dades_mapa, here::here("reports", "_mapa_seccions
 mapa_seccions("resultats", bbox_mapa, atribucio_mapa, height = alt_mapa)
 ```
 
-`r txt("Els contorns són els de les seccions a l'1 de gener de 2026 (INE). Els resultats de ", "Los contornos son los de las secciones a 1 de enero de 2026 (INE). Los resultados de ", "Els contorns són els de les seccions a 1 de gener de 2026 (INE). Els resultats de ")``r anys_anteriors` `r txt("es mostren només a les seccions amb el mateix codi i un cens que no varia més d'un ±15 % respecte de 2026; les altres (en gris) probablement s'han redibuixat.", "solo se muestran en las secciones con el mismo código y un censo que no varía más de un ±15 % respecto de 2026; las demás (en gris) probablemente se han redibujado.", "només es mostren en les seccions amb el mateix codi i un cens que no varia més d'un ±15 % respecte de 2026; les altres (en gris) probablement s'han redibuixat.")` `r if (n_sense_mapa > 0) paste0(n_sense_mapa, txt(" seccions de 2026 no tenen contorn al fitxer de l'INE i no surten al mapa.", " secciones de 2026 no tienen contorno en el fichero del INE y no aparecen en el mapa.", " seccions de 2026 no tenen contorn en el fitxer de l'INE i no ixen en el mapa.")) else ""`
+`r txt("Els contorns són els de les seccions a l'1 de gener de 2026 (INE). Els resultats ", "Los contornos son los de las secciones a 1 de enero de 2026 (INE). Los resultados ", "Els contorns són els de les seccions a 1 de gener de 2026 (INE). Els resultats ")``r de_anys_anteriors` `r txt("es mostren només a les seccions amb el mateix codi i un cens que no varia més d'un ±15 % respecte de 2026; les altres (en gris) probablement s'han redibuixat.", "solo se muestran en las secciones con el mismo código y un censo que no varía más de un ±15 % respecto de 2026; las demás (en gris) probablemente se han redibujado.", "només es mostren en les seccions amb el mateix codi i un cens que no varia més d'un ±15 % respecte de 2026; les altres (en gris) probablement s'han redibuixat.")` `r if (n_sense_mapa > 0) paste0(n_sense_mapa, txt(" seccions de 2026 no tenen contorn al fitxer de l'INE i no surten al mapa.", " secciones de 2026 no tienen contorno en el fichero del INE y no aparecen en el mapa.", " seccions de 2026 no tenen contorn en el fitxer de l'INE i no ixen en el mapa.")) else ""`
 
 ### `r SEC_MAPES`.2 `r txt("Canvis", "Cambios")`
 
