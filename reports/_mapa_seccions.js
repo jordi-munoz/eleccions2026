@@ -12,6 +12,7 @@
 //   fams         [{id, nom, color}]
 //   lim_res      {familia: [mínim, màxim]} de l'escala de resultats
 //   lim_dif      {comparació: {familia: límit}} de l'escala de canvis (±)
+//   txt          textos de la interfície (català, valencià o castellà)
 //
 // Cada mapa (R leaflet) crida mapaSeccions(map, "resultats" | "canvis") des
 // d'onRender: hi afegeix la capa de seccions, els selectors i la llegenda.
@@ -50,14 +51,15 @@
   window.mapaSeccions = function (map, mode) {
     var D = window.MAPA_SECCIONS;
     var n = D.geo.features.length;
-    var fams = D.fams.concat([{ id: "part", nom: "Participació", color: "#257de0" }]);
+    var T = D.txt;
+    var fams = D.fams.concat([{ id: "part", nom: T.participacio, color: "#257de0" }]);
     var famNom = {};
     fams.forEach(function (f) { famNom[f.id] = f; });
 
     // Fons gris clar i, per sobre dels polígons, noms de llocs (Esri, sense clau)
     var esri = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
     L.tileLayer(esri + "World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 16, attribution: "Fons: Esri"
+      maxZoom: 16, attribution: T.fons
     }).addTo(map);
     map.createPane("etiquetes");
     map.getPane("etiquetes").style.zIndex = 650;
@@ -102,14 +104,14 @@
     function tooltip(capa) {
       var i = capa.feature.properties.i, p = capa.feature.properties;
       var f = famNom[estat.fam];
-      var cap = "<b>" + p.m + "</b><br><span class='mapa-sec'>Secció " + p.s + "</span><br>";
+      var cap = "<b>" + p.m + "</b><br><span class='mapa-sec'>" + T.seccio + " " + p.s + "</span><br>";
       if (mode === "resultats") {
         var v = D.valors[estat.a][estat.fam][i];
-        return cap + (v === null ? "Sense dades (secció nova o redibuixada)" :
+        return cap + (v === null ? T.sense_dades_seccio :
           f.nom + ": <b>" + fmt(v, 1) + " %</b>");
       }
       var c = comp(), d = dif(i);
-      if (d === null) return cap + "Sense comparació (secció redibuixada o amb menys de 100 electors)";
+      if (d === null) return cap + T.sense_comparacio;
       return cap + f.nom + ": " + fmt(valor(c.de, estat.fam, i), 1) + " % → " +
         fmt(valor(c.a, estat.fam, i), 1) + " % (<b>" + fmtPp(d) + "</b>)";
     }
@@ -130,8 +132,8 @@
       var div = L.DomUtil.create("div", "mapa-ctl");
       L.DomEvent.disableClickPropagation(div);
       L.DomEvent.disableScrollPropagation(div);
-      selA = mode === "resultats" ? select("Elecció", D.eleccions) : select("Comparació", D.comparacions);
-      selF = select("Partit", fams);
+      selA = mode === "resultats" ? select(T.eleccio, D.eleccions) : select(T.comparacio, D.comparacions);
+      selF = select(T.partit, fams);
       div.appendChild(selA.lab);
       div.appendChild(selF.lab);
       selA.sel.value = estat.a;
@@ -166,15 +168,15 @@
           "<div class='mapa-esc'><span>" + (lim[0] > 0 ? "≤ " : "") + fmt(lim[0], 0) + "</span><span>≥ " + fmt(lim[1], 0) + "</span></div>";
       } else {
         var l = D.lim_dif[estat.a][estat.fam];
-        h = "<div class='mapa-lleg-t'>Canvi " + f.nom + " (pp)</div>" +
+        h = "<div class='mapa-lleg-t'>" + T.canvi + " " + f.nom + " (pp)</div>" +
           "<div class='mapa-grad' style='background:linear-gradient(to right," + DIV.neg + "," + DIV.mid + "," + DIV.pos + ")'></div>" +
           "<div class='mapa-esc'><span>≤ −" + fmt(l, 0) + "</span><span>0</span><span>≥ +" + fmt(l, 0) + "</span></div>";
         var c = comp();
         if (!presenta(c.de, estat.fam) || !presenta(c.a, estat.fam)) {
-          h += "<div class='mapa-nota'>No es presentava a alguna de les eleccions comparades: el canvi és tot el seu resultat.</div>";
+          h += "<div class='mapa-nota'>" + T.absent + "</div>";
         }
       }
-      return h + "<div class='mapa-nota'><span class='mapa-gris'></span>Sense dades</div>";
+      return h + "<div class='mapa-nota'><span class='mapa-gris'></span>" + T.sense_dades + "</div>";
     }
 
     function actualitza() {

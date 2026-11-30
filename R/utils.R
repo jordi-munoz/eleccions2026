@@ -11,6 +11,7 @@ paths <- list(
   ),
   raw_2024_catalanes = here::here("data", "raw", "2024_catalanes"),
   raw_2023_corts = here::here("data", "raw", "2023_cortsvalencianes"),
+  raw_euskal_herria = here::here("data", "raw", "Euskal-herria"),
   raw_sociodem = here::here("data", "raw", "sociodem"),
   mapes = here::here("data", "maps"),
   reference = here::here("data", "reference"),

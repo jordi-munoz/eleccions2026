@@ -68,7 +68,7 @@ filtra_ambit <- function(df, ambit = c("espanya", names(CODI_CA_AMBIT))) {
 }
 
 #' Codis de comunitat (Ministeri de l'Interior) dels àmbits territorials
-CODI_CA_AMBIT <- c(catalunya = "09", pais_valencia = "17")
+CODI_CA_AMBIT <- c(catalunya = "09", pais_valencia = "17", euskadi = "14", navarra = "13")
 
 #' Seccions comparables entre 2023 i 2026
 #'
@@ -185,8 +185,8 @@ coeficients_estandard <- function(df, y, xs, pes = "cens_23") {
 #' @param v Noms de variable.
 #' @param lang "ca" o "es".
 #' @param etiq_families Taula etiquetes_families.csv.
-#' @param ambit "espanya" o una comunitat. En català, si `etiq_families` té una
-#'   columna `ca_<ambit>`, se'n fan servir els noms (p. ex. PSC en lloc de PSOE).
+#' @param ambit "espanya" o una comunitat. Si `etiq_families` té una columna
+#'   `<lang>_<ambit>`, se'n fan servir els noms (p. ex. PSC en lloc de PSOE).
 etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
                               ambit = "espanya") {
   lang <- match.arg(lang)
@@ -212,8 +212,8 @@ etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
       dif_final = "Cambio de participación"
     )
   )[[lang]]
-  col_ambit <- paste0("ca_", ambit)
-  col <- if (lang == "ca" && col_ambit %in% names(etiq_families)) col_ambit else lang
+  col_ambit <- paste0(lang, "_", ambit)
+  col <- if (col_ambit %in% names(etiq_families)) col_ambit else lang
   noms_fam <- stats::setNames(etiq_families[[col]], etiq_families$familia)
   vot <- if (lang == "ca") "Vot" else "Voto"
   purrr::map_chr(v, \(x) {

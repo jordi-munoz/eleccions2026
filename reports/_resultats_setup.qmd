@@ -4,7 +4,7 @@
 
 # Part comuna dels informes de resultats 2026 (inclosa des de
 # resultats_2026_ca.qmd i resultats_2026_es.qmd). Paràmetres:
-#   params$ambit: "espanya", "catalunya" o "pais_valencia"
+#   params$ambit: "espanya", "catalunya", "pais_valencia", "euskadi" o "navarra"
 #   params$lang:  "ca", "va" (català amb formes valencianes) o "es"
 
 library(dplyr)
@@ -18,18 +18,29 @@ AMBIT <- params$ambit
 LANG <- params$lang
 ES_CAT <- AMBIT == "catalunya"
 ES_PV <- AMBIT == "pais_valencia"
+ES_EUS <- AMBIT == "euskadi"
+ES_NAV <- AMBIT == "navarra"
 # El valencià comparteix els textos generats en català; vv() tria la variant
 # valenciana on és diferent (vore, tindre, -ix...). Els demostratius, en la forma
 # aquest/aquesta (no este/esta)
 LANG_BASE <- if (LANG == "es") "es" else "ca"
 tr <- function(ca, es) if (LANG == "es") es else ca
 vv <- function(ca, va) if (LANG == "va") va else ca
-NOM_AMBIT <- c(espanya = "Espanya", catalunya = "Catalunya", pais_valencia = "País Valencià")[[AMBIT]]
+# Text en les tres variants dels apartats comuns dels informes de comunitat
+txt <- function(ca, es, va = ca) if (LANG == "es") es else if (LANG == "va") va else ca
+NOM_AMBIT <- if (LANG_BASE == "es") {
+  c(espanya = "España", catalunya = "Cataluña", pais_valencia = "Comunitat Valenciana",
+    euskadi = "País Vasco", navarra = "Navarra")[[AMBIT]]
+} else {
+  c(espanya = "Espanya", catalunya = "Catalunya", pais_valencia = "País Valencià",
+    euskadi = "País Basc", navarra = "Navarra")[[AMBIT]]
+}
 
 # Famílies de partits ---------------------------------------------------------
 etiq_fam <- read_reference("etiquetes_families.csv")
-col_etiq <- if (LANG_BASE == "ca" && paste0("ca_", AMBIT) %in% names(etiq_fam)) {
-  paste0("ca_", AMBIT)
+# Noms dels partits propis de l'àmbit (p. ex. PSC, PSN-PSOE), si n'hi ha
+col_etiq <- if (paste0(LANG_BASE, "_", AMBIT) %in% names(etiq_fam)) {
+  paste0(LANG_BASE, "_", AMBIT)
 } else {
   LANG_BASE
 }
@@ -41,6 +52,10 @@ FAMS <- if (ES_CAT) {
   c("psoe", "erc", "pp", "vox", "junts", "sumar_podemos", "salf")
 } else if (ES_PV) {
   c("pp", "psoe", "vox", "sumar_podemos", "salf")
+} else if (ES_EUS) {
+  c("pnv", "bildu", "psoe", "pp", "sumar_podemos", "vox", "salf")
+} else if (ES_NAV) {
+  c("psoe", "pp", "bildu", "gbai", "sumar_podemos", "vox", "salf")
 } else {
   c("pp", "psoe", "vox", "sumar_podemos", "salf")
 }

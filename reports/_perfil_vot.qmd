@@ -2,10 +2,10 @@
 #| label: setup-perfil
 #| include: false
 
-# Perfil sociodemogràfic del vot en una comunitat (Catalunya o País
-# Valencià). Usa les dades de _multi_setup.qmd (d3, tot3, ANYS, NOM_ELECCIO,
-# FAMS_MULTI, COMPARACIONS). A diferència de la resta de l'informe, aquí
-# s'analitza el *nivell* de vot de cada elecció, no el canvi.
+# Perfil sociodemogràfic del vot en una comunitat. Usa les dades de
+# _multi_setup.qmd (d3, tot3, ANYS, NOM_ELECCIO, FAMS_MULTI, COMPARACIONS). A
+# diferència de la resta de l'informe, aquí s'analitza el *nivell* de vot de
+# cada elecció, no el canvi. Textos en català, valencià o castellà (txt()).
 
 # Seccions amb dades de l'INE i 100 electors o més, una taula per elecció amb
 # noms de columna comuns: cens, vots_valids, pct_part i pct_<família>
@@ -33,11 +33,11 @@ perfils <- purrr::map(stats::setNames(ANYS, ANYS), perfil_any)
 ys_any <- function(yy) intersect(paste0("pct_", c("part", FAMS_MULTI)), names(perfils[[yy]]))
 nom_y <- function(y) {
   f <- sub("^pct_", "", y)
-  ifelse(f == "part", "Participació", nom_fam(f))
+  ifelse(f == "part", NOM_PART, nom_fam(f))
 }
-NIVELLS_Y <- c("Participació", nom_fam(FAMS_MULTI))
+NIVELLS_Y <- c(NOM_PART, nom_fam(FAMS_MULTI))
 
-# 4.1 Correlacions de cada partit amb el perfil, per elecció ------------------
+# Correlacions de cada partit amb el perfil, per elecció ------------------------
 cor_perfil <- purrr::map(ANYS, \(yy) {
   matriu_correlacions(perfils[[yy]], XS_SD, ys_any(yy), pes = "cens") |>
     mutate(any = yy)
@@ -45,7 +45,7 @@ cor_perfil <- purrr::map(ANYS, \(yy) {
   purrr::list_rbind() |>
   mutate(etiqueta_x = etiqueta(x), nom = nom_y(y))
 
-# 4.2 Vot per quintils (dins de cada província) i per mida del municipi --------
+# Vot per quintils (dins de cada província) i per mida del municipi -------------
 VARS_Q <- c("renda_neta_persona", "pct_65mes", "pct_estrangera")
 # % agregat: participació sobre el cens; partits sobre els vots vàlids
 agrega_grup <- function(d, grup) {
@@ -74,7 +74,7 @@ q_perfil <- purrr::map(ANYS, \(yy) {
   filter(y %in% paste0("pct_", c("part", FAMS_MULTI))) |>
   mutate(nom = factor(nom_y(y), levels = NIVELLS_Y))
 
-# 4.3 Model amb totes les variables alhora --------------------------------------
+# Model amb totes les variables alhora ------------------------------------------
 XS_MODEL <- c("log_renda", "pct_65mes", "pct_estrangera", "pct_llars_unipersonals", "log_poblacio_mun")
 coef_perfil <- purrr::map(ANYS, \(yy) {
   purrr::map(ys_any(yy), \(y) {
@@ -86,7 +86,7 @@ coef_perfil <- purrr::map(ANYS, \(yy) {
   mutate(etiqueta = etiqueta(x), nom = factor(nom_y(y), levels = NIVELLS_Y))
 r2_perfil <- coef_perfil |> distinct(any, y, nom, r2_within)
 
-# 4.4 Correlacions entre partits ------------------------------------------------
+# Correlacions entre partits ----------------------------------------------------
 cor_parells <- purrr::map(ANYS, \(yy) {
   ys <- ys_any(yy)
   matriu_correlacions(perfils[[yy]], ys, ys, pes = "cens") |>
@@ -132,47 +132,65 @@ descriu_perfil <- function(f, llindar = 0.1) {
   neg <- cc |> filter(r <= -llindar) |> arrange(r) |> head(2)
   enum <- function(d) paste0(llista(minuscula(d$etiqueta_x)), " (", llista(fmt_num(d$r, 2)), ")")
   frases <- c(
-    if (nrow(pos) > 0) paste0("més alt on hi ha més ", enum(pos)),
-    if (nrow(neg) > 0) paste0("més baix on hi ha més ", enum(neg))
+    if (nrow(pos) > 0) paste0(txt("més alt on hi ha més ", "más alto donde hay más "), enum(pos)),
+    if (nrow(neg) > 0) paste0(txt("més baix on hi ha més ", "más bajo donde hay más "), enum(neg))
   )
   cos <- if (length(frases) > 0) paste0(llista(frases), ".") else
-    "cap variable no hi té una correlació de 0,1 o més."
+    txt("cap variable no hi té una correlació de 0,1 o més.",
+        "ninguna variable tiene una correlación de 0,1 o más.")
   paste0("**", nom_y(var_y), "** (", NOM_ELECCIO[yy], "): ", cos)
 }
 parell_extrem <- function(yy, signe = 1) {
   d <- cor_parells |>
     filter(any == yy, x != "pct_part", y != "pct_part") |>
     slice_max(signe * r, n = 1)
-  paste0(d$nom_y, " i ", d$nom_x, " (", fr(d$r), ")")
+  paste0(d$nom_y, i_, d$nom_x, " (", fr(d$r), ")")
 }
 
 # Textos que canvien amb el nombre d'eleccions i la variant
-n_eleccions <- if (length(ANYS) == 3) "tres" else vv("dues", "dos")
-roig <- vv("vermell", "roig")
-mida <- vv("mida", "grandària")
+n_eleccions <- if (length(ANYS) == 3) "tres" else txt("dues", "dos", "dos")
+dues <- txt("dues", "dos", "dos")
+les <- txt("les", "las")
+roig <- txt("vermell", "rojo", "roig")
+mida <- txt("mida", "tamaño", "grandària")
+en_ambit <- txt(
+  if (ES_PV) "al País Valencià" else paste("a", NOM_AMBIT),
+  if (ES_EUS) "en el País Vasco" else paste("en", NOM_AMBIT)
+)
 alt_fig_cor <- 1.4 + 0.42 * (length(FAMS_MULTI) + 1)
-cap_estabilitat <- paste0(
-  "Correlació intraprovincial (r, ponderada pel cens) entre el % de vot d'un partit ",
-  "(o la participació) en ", vv("dues", "dos"), " eleccions. Cel·la buida: el partit no ",
-  "es presentava a alguna de les ", vv("dues", "dos"), "."
+cap_estabilitat <- txt(
+  paste0("Correlació intraprovincial (r, ponderada pel cens) entre el % de vot d'un partit ",
+         "(o la participació) en ", dues, " eleccions. Cel·la buida: el partit no ",
+         "es presentava a alguna de les ", dues, "."),
+  paste0("Correlación intraprovincial (r, ponderada por el censo) entre el % de voto de un partido ",
+         "(o la participación) en dos elecciones. Celda vacía: el partido no se presentaba ",
+         "en alguna de las dos.")
+)
+cap_cor_perfil <- txt(
+  "Correlació intraprovincial (r, ponderada pel cens) entre el % de vot (o la participació) i el perfil sociodemogràfic de la secció (INE, 2024), a cada elecció. Cel·la buida: el partit no es presentava.",
+  "Correlación intraprovincial (r, ponderada por el censo) entre el % de voto (o la participación) y el perfil sociodemográfico de la sección (INE, 2024), en cada elección. Celda vacía: el partido no se presentaba."
+)
+cap_coef_perfil <- txt(
+  "Coeficients estandarditzats d'una regressió del % de vot de cada partit (i de la participació) amb efectes fixos de província, ponderada pel cens de cada elecció. Línies: interval de confiança del 95 % (errors agrupats per municipi). La renda i la població del municipi, en logaritmes.",
+  "Coeficientes estandarizados de una regresión del % de voto de cada partido (y de la participación) con efectos fijos de provincia, ponderada por el censo de cada elección. Líneas: intervalo de confianza del 95 % (errores agrupados por municipio). La renta y la población del municipio, en logaritmos."
 )
 ```
 
-## `r SEC_PERFIL`. Qui vota què: el perfil sociodemogràfic del vot
+## `r SEC_PERFIL`. `r txt("Qui vota què: el perfil sociodemogràfic del vot", "Quién vota qué: el perfil sociodemográfico del voto")`
 
-L'apartat 2 analitza on han *canviat* els partits. `r vv("Aquest apartat mira el *nivell* de vot: a quin tipus de secció", "Aquest apartat mira el *nivell* de vot: en quin tipus de secció")` és més fort cada partit, i com de semblant és la geografia dels diferents partits. `r vv("Es fan servir", "S'hi fan servir")` les `r n_eleccions` eleccions (`r llista(minuscula(NOM_ELECCIO))`) i les seccions amb dades de l'INE i 100 electors o més (`r fmt_num(nrow(perfils[["26"]]), 0)` `r vv("el 2026", "en 2026")`). `r vv("Com a la resta", "Com en la resta")` de l'informe, les comparacions entre seccions es fan dins de cada província i es ponderen pel cens.
+`r txt("L'apartat 2 analitza on han *canviat* els partits. Aquest apartat mira el *nivell* de vot: a quin tipus de secció és més fort cada partit, i com de semblant és la geografia dels diferents partits. Es fan servir", "El apartado 2 analiza dónde han *cambiado* los partidos. Este apartado mira el *nivel* de voto: en qué tipo de sección es más fuerte cada partido y cuán parecida es la geografía de los distintos partidos. Se usan", "L'apartat 2 analitza on han *canviat* els partits. Aquest apartat mira el *nivell* de vot: en quin tipus de secció és més fort cada partit, i com de semblant és la geografia dels diferents partits. S'hi fan servir")` `r les` `r n_eleccions` `r txt("eleccions", "elecciones")` (`r llista(minuscula(NOM_ELECCIO))`) `r txt("i les seccions amb dades de l'INE i 100 electors o més", "y las secciones con datos del INE y 100 electores o más")` (`r fmt_num(nrow(perfils[["26"]]), 0)` `r txt("el 2026", "en 2026", "en 2026")`). `r txt("Com a la resta de l'informe, les comparacions entre seccions es fan dins de cada província i es ponderen pel cens.", "Como en el resto del informe, las comparaciones entre secciones se hacen dentro de cada provincia y se ponderan por el censo.", "Com en la resta de l'informe, les comparacions entre seccions es fan dins de cada província i es ponderen pel cens.")`
 
 ::: {.callout-warning appearance="simple"}
-`r vv("**Fal·làcia ecològica.** Que un partit tingui més vot on hi ha més gent gran no vol dir que la gent gran el voti més: indica el tipus de barri o de poble on és fort.", "**Fal·làcia ecològica.** Que un partit tinga més vot on hi ha més gent major no vol dir que la gent major el vote més: indica el tipus de barri o de poble on és fort.")` L'INE no publica per secció variables clau `r if (ES_PV) "al País Valencià" else paste("a", NOM_AMBIT)` com la llengua o el lloc de naixement, que expliquen bona part del vot i que estan relacionades amb les que s'hi analitzen.
+`r txt("**Fal·làcia ecològica.** Que un partit tingui més vot on hi ha més gent gran no vol dir que la gent gran el voti més: indica el tipus de barri o de poble on és fort.", "**Falacia ecológica.** Que un partido tenga más voto donde hay más gente mayor no significa que la gente mayor lo vote más: indica el tipo de barrio o de pueblo donde es fuerte.", "**Fal·làcia ecològica.** Que un partit tinga més vot on hi ha més gent major no vol dir que la gent major el vote més: indica el tipus de barri o de poble on és fort.")` `r txt("L'INE no publica per secció variables clau", "El INE no publica por sección variables clave")` `r en_ambit` `r txt("com la llengua o el lloc de naixement, que expliquen bona part del vot i que estan relacionades amb les que s'hi analitzen.", "como la lengua o el lugar de nacimiento, que explican buena parte del voto y que están relacionadas con las que se analizan.")`
 :::
 
-### `r SEC_PERFIL`.1 On és més fort cada partit?
+### `r SEC_PERFIL`.1 `r txt("On és més fort cada partit?", "¿Dónde es más fuerte cada partido?")`
 
-Correlació, dins de cada província, entre el % de vot de cada partit (o la participació) i el perfil de la secció. Blau: el partit té més vot on la variable és més alta; `r roig`: menys. Les `r n_eleccions` columnes de cada variable són les `r n_eleccions` eleccions.
+`r txt("Correlació, dins de cada província, entre el % de vot de cada partit (o la participació) i el perfil de la secció. Blau: el partit té més vot on la variable és més alta;", "Correlación, dentro de cada provincia, entre el % de voto de cada partido (o la participación) y el perfil de la sección. Azul: el partido tiene más voto donde la variable es más alta;")` `r roig`: `r txt("menys", "menos")`. `r txt("Les", "Las")` `r n_eleccions` `r txt("columnes de cada variable són les", "columnas de cada variable son las")` `r n_eleccions` `r txt("eleccions.", "elecciones.")`
 
 ```{r}
 #| label: fig-cor-perfil
-#| fig-cap: "Correlació intraprovincial (r, ponderada pel cens) entre el % de vot (o la participació) i el perfil sociodemogràfic de la secció (INE, 2024), a cada elecció. Cel·la buida: el partit no es presentava."
+#| fig-cap: !expr cap_cor_perfil
 #| fig-height: !expr alt_fig_cor
 #| fig-width: 10
 fig_cor_perfil <- function() {
@@ -194,7 +212,7 @@ fig_cor_perfil <- function() {
           axis.text.x = element_text(size = 7.5), strip.text = element_text(hjust = 0.5))
 }
 p <- fig_cor_perfil()
-desa_perfil(p, "15_perfil_correlacions", "On és més fort cada partit?",
+desa_perfil(p, "15_perfil_correlacions", txt("On és més fort cada partit?", "¿Dónde es más fuerte cada partido?"),
             height = alt_fig_cor + 0.5, width = 11)
 p
 ```
@@ -204,9 +222,9 @@ p
 cat(paste0("- ", purrr::map_chr(c("part", FAMS_MULTI), descriu_perfil), collapse = "\n"))
 ```
 
-### `r SEC_PERFIL`.2 Vot per renda, edat, població estrangera i `r mida` del municipi
+### `r SEC_PERFIL`.2 `r txt("Vot per renda, edat, població estrangera i", "Voto por renta, edad, población extranjera y")` `r mida` `r txt("del municipi", "del municipio")`
 
-% de vot de cada partit (i participació) `r vv("a les seccions de cada quintil dins de la seva província", "en les seccions de cada quintil dins de la seua província")` (Q1: el 20 % de seccions amb el valor més baix; Q5: el més alt) i segons la `r mida` del municipi. Cada línia és una elecció; `r if (length(ANYS) == 3) vv("on hi ha només dues línies, el partit no es presentava a la tercera", "on només hi ha dos línies, el partit no es presentava a la tercera") else vv("on hi ha només una línia, el partit no es presentava a l'altra", "on només hi ha una línia, el partit no es presentava a l'altra")`. L'escala vertical és diferent per a cada partit.
+`r txt("% de vot de cada partit (i participació) a les seccions de cada quintil dins de la seva província (Q1: el 20 % de seccions amb el valor més baix; Q5: el més alt) i segons la", "% de voto de cada partido (y participación) en las secciones de cada quintil dentro de su provincia (Q1: el 20 % de secciones con el valor más bajo; Q5: el más alto) y según el", "% de vot de cada partit (i participació) en les seccions de cada quintil dins de la seua província (Q1: el 20 % de seccions amb el valor més baix; Q5: el més alt) i segons la")` `r mida` `r txt("del municipi. Cada línia és una elecció;", "del municipio. Cada línea es una elección;")` `r if (length(ANYS) == 3) txt("on hi ha només dues línies, el partit no es presentava a la tercera", "donde solo hay dos líneas, el partido no se presentaba a la tercera", "on només hi ha dos línies, el partit no es presentava a la tercera") else txt("on hi ha només una línia, el partit no es presentava a l'altra", "donde solo hay una línea, el partido no se presentaba a la otra", "on només hi ha una línia, el partit no es presentava a l'altra")`. `r txt("L'escala vertical és diferent per a cada partit.", "La escala vertical es distinta para cada partido.")`
 
 ::: {.panel-tabset}
 
@@ -222,7 +240,7 @@ fig_q_perfil <- function(v) {
     d <- mutate(d, x = match(categoria, ETIQUETES_MIDA))
     escala_x <- scale_x_continuous(breaks = c(1, 4, 7), labels = c("<1k", "20-50k", "500k+"),
                                    expand = expansion(mult = 0.08))
-    xlab <- "Habitants del municipi"
+    xlab <- txt("Habitants del municipi", "Habitantes del municipio")
   } else {
     d <- mutate(d, x = as.integer(categoria))
     escala_x <- scale_x_continuous(breaks = 1:5, labels = paste0("Q", 1:5))
@@ -235,19 +253,22 @@ fig_q_perfil <- function(v) {
     scale_colour_manual(values = stats::setNames(COLOR_ANY, NOM_ELECCIO[ANYS]), name = NULL) +
     escala_x +
     scale_y_continuous(labels = \(x) paste0(x, " %")) +
-    labs(x = xlab, y = "% de vot (participació: % del cens)") +
+    labs(x = xlab, y = txt("% de vot (participació: % del cens)", "% de voto (participación: % del censo)")) +
     theme_informe() +
     theme(panel.spacing.x = unit(1, "lines"))
 }
 pestanyes <- c(
-  renda_neta_persona = "Renda", pct_65mes = "Edat (65 anys o més)",
-  pct_estrangera = "Població estrangera", mida_mun = vv("Mida del municipi", "Grandària del municipi")
+  renda_neta_persona = txt("Renda", "Renta"),
+  pct_65mes = txt("Edat (65 anys o més)", "Edad (65 años o más)"),
+  pct_estrangera = txt("Població estrangera", "Población extranjera"),
+  mida_mun = txt("Mida del municipi", "Tamaño del municipio", "Grandària del municipi")
 )
 for (k in seq_along(pestanyes)) {
   v <- names(pestanyes)[k]
   cat("\n\n#### ", pestanyes[[k]], "\n\n", sep = "")
   p <- fig_q_perfil(v)
-  desa_perfil(p, sprintf("16_perfil_%d_%s", k, v), paste("Vot segons", minuscula(pestanyes[[k]])),
+  desa_perfil(p, sprintf("16_perfil_%d_%s", k, v),
+              paste(txt("Vot segons", "Voto según"), minuscula(pestanyes[[k]])),
               height = 6, width = 11)
   print(p)
 }
@@ -256,13 +277,13 @@ cat("\n\n")
 
 :::
 
-### `r SEC_PERFIL`.3 `r vv("Tot alhora", "Tot a la vegada")`
+### `r SEC_PERFIL`.3 `r txt("Tot alhora", "Todo a la vez", "Tot a la vegada")`
 
-Com que la renda, l'edat, la població estrangera i la `r mida` del municipi van juntes, el model següent estima el vot de cada partit amb totes les variables `r vv("alhora", "a la vegada")` (dins de cada província, estandarditzades: cada coeficient és el canvi en punts del % de vot associat a una desviació típica més de la variable, a igualtat de la resta).
+`r txt("Com que la renda, l'edat, la població estrangera i la", "Como la renta, la edad, la población extranjera y el", "Com que la renda, l'edat, la població estrangera i la")` `r mida` `r txt("del municipi van juntes, el model següent estima el vot de cada partit amb totes les variables alhora (dins de cada província, estandarditzades: cada coeficient és el canvi en punts del % de vot associat a una desviació típica més de la variable, a igualtat de la resta).", "del municipio van juntos, el modelo siguiente estima el voto de cada partido con todas las variables a la vez (dentro de cada provincia, estandarizadas: cada coeficiente es el cambio en puntos del % de voto asociado a una desviación típica más de la variable, a igualdad del resto).", "del municipi van juntes, el model següent estima el vot de cada partit amb totes les variables a la vegada (dins de cada província, estandarditzades: cada coeficient és el canvi en punts del % de vot associat a una desviació típica més de la variable, a igualtat de la resta).")`
 
 ```{r}
 #| label: fig-coef-perfil
-#| fig-cap: "Coeficients estandarditzats d'una regressió del % de vot de cada partit (i de la participació) amb efectes fixos de província, ponderada pel cens de cada elecció. Línies: interval de confiança del 95 % (errors agrupats per municipi). La renda i la població del municipi, en logaritmes."
+#| fig-cap: !expr cap_coef_perfil
 #| fig-height: !expr if (length(FAMS_MULTI) > 6) 6.5 else 5.5
 #| fig-width: 10
 fig_coef_perfil <- function() {
@@ -276,12 +297,15 @@ fig_coef_perfil <- function() {
     geom_point(size = 1.6, position = position_dodge(width = 0.6)) +
     facet_wrap(~nom, nrow = 2, labeller = label_wrap_gen(16)) +
     scale_colour_manual(values = stats::setNames(COLOR_ANY, NOM_ELECCIO[ANYS]), name = NULL) +
-    labs(x = "Punts del % de vot per cada desviació típica més", y = NULL) +
+    labs(x = txt("Punts del % de vot per cada desviació típica més",
+                 "Puntos del % de voto por cada desviación típica más"), y = NULL) +
     theme_informe() +
     theme(panel.spacing.x = unit(1, "lines"))
 }
 p <- fig_coef_perfil()
-desa_perfil(p, "17_perfil_model", "Perfil del vot: efectes a igualtat de la resta", height = 7, width = 11)
+desa_perfil(p, "17_perfil_model", txt("Perfil del vot: efectes a igualtat de la resta",
+                                      "Perfil del voto: efectos a igualdad del resto"),
+            height = 7, width = 11)
 p
 ```
 
@@ -289,13 +313,14 @@ p
 #| include: false
 r2_26 <- r2_perfil |> filter(any == "26", y != "pct_part") |> arrange(desc(r2_within))
 r2_part <- r2_perfil$r2_within[r2_perfil$any == "26" & r2_perfil$y == "pct_part"]
+pc <- function(i) fmt_num(100 * r2_26$r2_within[i], 0)
 ```
 
-`r vv("A les generals de 2026, aquestes", "En les generals de 2026, aquestes")` cinc variables expliquen més variació, dins de cada província, del vot a **`r r2_26$nom[1]`** (`r fmt_num(100 * r2_26$r2_within[1], 0)` %) i a **`r r2_26$nom[2]`** (`r fmt_num(100 * r2_26$r2_within[2], 0)` %), i menys del de **`r r2_26$nom[nrow(r2_26)]`** (`r fmt_num(100 * r2_26$r2_within[nrow(r2_26)], 0)` %). De la participació, n'expliquen el `r fmt_num(100 * r2_part, 0)` %. Un percentatge baix vol dir que el vot del partit `r vv("depèn", "depén")` d'altres factors (per exemple, la llengua o la tradició política del territori).
+`r txt("A les generals de 2026, aquestes cinc variables expliquen més variació, dins de cada província, del vot a", "En las generales de 2026, estas cinco variables explican más variación, dentro de cada provincia, del voto a", "En les generals de 2026, aquestes cinc variables expliquen més variació, dins de cada província, del vot a")` **`r r2_26$nom[1]`** (`r pc(1)` %) `r txt("i a", "y a")` **`r r2_26$nom[2]`** (`r pc(2)` %), `r txt("i menys del de", "y menos del de")` **`r r2_26$nom[nrow(r2_26)]`** (`r pc(nrow(r2_26))` %). `r txt("De la participació, n'expliquen el", "De la participación, explican el")` `r fmt_num(100 * r2_part, 0)` %. `r txt("Un percentatge baix vol dir que el vot del partit depèn d'altres factors (per exemple, la llengua o la tradició política del territori).", "Un porcentaje bajo significa que el voto del partido depende de otros factores (por ejemplo, la lengua o la tradición política del territorio).", "Un percentatge baix vol dir que el vot del partit depén d'altres factors (per exemple, la llengua o la tradició política del territori).")`
 
-### `r SEC_PERFIL`.4 Quins partits `r vv("comparteixen", "compartixen")` territori?
+### `r SEC_PERFIL`.4 `r txt("Quins partits comparteixen territori?", "¿Qué partidos comparten territorio?", "Quins partits compartixen territori?")`
 
-Correlació, dins de cada província, entre el % de vot de cada parell de partits `r vv("a les seccions. Positiva (blau): els dos partits són forts als mateixos llocs", "en les seccions. Positiva (blau): els dos partits són forts en els mateixos llocs")`; negativa (`r roig`): on un és fort, l'altre és feble.
+`r txt("Correlació, dins de cada província, entre el % de vot de cada parell de partits a les seccions. Positiva (blau): els dos partits són forts als mateixos llocs; negativa", "Correlación, dentro de cada provincia, entre el % de voto de cada par de partidos en las secciones. Positiva (azul): los dos partidos son fuertes en los mismos lugares; negativa", "Correlació, dins de cada província, entre el % de vot de cada parell de partits en les seccions. Positiva (blau): els dos partits són forts en els mateixos llocs; negativa")` (`r roig`): `r txt("on un és fort, l'altre és feble.", "donde uno es fuerte, el otro es débil.")`
 
 ::: {.panel-tabset}
 
@@ -322,7 +347,8 @@ for (yy in rev(ANYS)) {
   cat("\n\n#### ", NOM_ELECCIO[[yy]], "\n\n", sep = "")
   p <- fig_parells(yy)
   desa_perfil(p, paste0("18_correlacions_partits_", yy),
-              paste("Correlació entre partits,", NOM_ELECCIO[[yy]]), height = 5.5, width = 8)
+              paste(txt("Correlació entre partits,", "Correlación entre partidos,"), NOM_ELECCIO[[yy]]),
+              height = 5.5, width = 8)
   print(p)
 }
 cat("\n\n")
@@ -334,17 +360,18 @@ cat("\n\n")
 #| results: asis
 cat(paste0(
   "- **", NOM_ELECCIO[rev(ANYS)], ":** ",
-  c(paste0("la parella que més ", vv("comparteix", "compartix"), " territori és "),
-    rep("la que més, ", length(ANYS) - 1)),
-  sapply(rev(ANYS), parell_extrem), "; la que menys, ",
+  c(txt("la parella que més comparteix territori és ", "el par que más comparte territorio es ",
+        "la parella que més compartix territori és "),
+    rep(txt("la que més, ", "el que más, "), length(ANYS) - 1)),
+  sapply(rev(ANYS), parell_extrem), txt("; la que menys, ", "; el que menos, "),
   sapply(rev(ANYS), parell_extrem, signe = -1), ".",
   collapse = "\n"
 ))
 ```
 
-Com que els percentatges sumen 100, quan un partit és molt fort als altres els queda menys espai: les correlacions negatives són en part mecàniques, sobretot amb els partits grans.
+`r txt("Com que els percentatges sumen 100, quan un partit és molt fort als altres els queda menys espai: les correlacions negatives són en part mecàniques, sobretot amb els partits grans.", "Como los porcentajes suman 100, cuando un partido es muy fuerte a los demás les queda menos espacio: las correlaciones negativas son en parte mecánicas, sobre todo con los partidos grandes.")`
 
-**Estabilitat de la geografia de cada partit.** Correlació, dins de cada província, entre el % de vot d'un mateix partit en `r vv("dues", "dos")` eleccions (seccions no redibuixades). Un valor alt vol dir que el partit és fort i feble `r vv("als mateixos llocs encara que el seu resultat total canviï", "en els mateixos llocs encara que el seu resultat total canvie")`.
+`r txt("**Estabilitat de la geografia de cada partit.** Correlació, dins de cada província, entre el % de vot d'un mateix partit en dues eleccions (seccions no redibuixades). Un valor alt vol dir que el partit és fort i feble als mateixos llocs encara que el seu resultat total canviï.", "**Estabilidad de la geografía de cada partido.** Correlación, dentro de cada provincia, entre el % de voto de un mismo partido en dos elecciones (secciones no redibujadas). Un valor alto significa que el partido es fuerte y débil en los mismos lugares aunque su resultado total cambie.", "**Estabilitat de la geografia de cada partit.** Correlació, dins de cada província, entre el % de vot d'un mateix partit en dos eleccions (seccions no redibuixades). Un valor alt vol dir que el partit és fort i feble en els mateixos llocs encara que el seu resultat total canvie.")`
 
 ```{r}
 #| label: fig-estabilitat
@@ -364,7 +391,8 @@ fig_estabilitat <- function() {
     theme(panel.grid = element_blank())
 }
 p <- fig_estabilitat()
-desa_perfil(p, "19_estabilitat_geografica", "Estabilitat de la geografia del vot",
+desa_perfil(p, "19_estabilitat_geografica", txt("Estabilitat de la geografia del vot",
+                                                "Estabilidad de la geografía del voto"),
             height = 2 + 0.55 * length(COMPARACIONS), width = 10)
 p
 ```

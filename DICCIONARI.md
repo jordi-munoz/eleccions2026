@@ -154,3 +154,28 @@ sense vot de l'exterior):
 La classificació és a `data/reference/partits_corts_2023.csv`. Als informes,
 aquestes columnes porten el sufix `_23c`.
 
+## Parlament Basc 2024 i Parlament de Navarra 2023
+
+Fitxers generats per `scripts/10_importa_euskal_herria.R` a partir dels
+resultats per mesa del Gobierno Vasco (21 d'abril de 2024) i del Gobierno de
+Navarra (28 de maig de 2023), sense vot de l'exterior:
+
+| Fitxer | Contingut |
+|---|---|
+| `data/processed/seccions_euskadi_2024.rds` | Una fila per secció del País Basc |
+| `data/processed/seccions_navarra_2023.rds` | Una fila per secció de Navarra |
+| `data/processed/vots_candidatura_seccio_euskadi_2024.rds`, `..._navarra_2023.rds` | Format llarg: `codi_seccio`, `sigles`, `vots` |
+
+| Variable | Descripció |
+|---|---|
+| `codi_seccio`, `codi_prov`, `codi_mun`, `districte`, `seccio`, `municipi` | Com al fitxer integrat |
+| `cens`, `votants`, `vots_nuls`, `vots_blanc`, `vots_candidatures`, `vots_valids` | Suma de les meses de la secció |
+| `n_meses` | Nombre de meses |
+| `part_final` | Participació (% sobre el cens) |
+| `pct_fam_<família>` | % sobre vots vàlids. País Basc: `pnv`, `bildu`, `psoe` (PSE-EE), `pp`, `sumar_podemos` (Sumar + Podemos), `vox`. Navarra: `pp` (UPN + PP), `psoe` (PSN), `bildu`, `gbai` (Geroa Bai), `sumar_podemos` (Contigo-Zurekin), `vox` |
+
+La classificació és a `data/reference/partits_euskadi_2024.csv` i
+`partits_navarra_2023.csv`. Als informes, aquestes columnes porten el sufix
+`_24` (País Basc) i `_23n` (Navarra). La família `gbai` (Geroa Bai) s'afegeix
+també al fitxer integrat (`pct_fam_gbai_23`, `pct_fam_gbai_26`).
+

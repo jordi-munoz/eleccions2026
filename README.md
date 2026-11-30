@@ -26,6 +26,7 @@ eleccions2026/
 │   │   ├── 2026_generals/resultats_mesa/       # Escrutini per mesa, candidatures i totals (CSV)
 │   │   ├── 2024_catalanes/          # Parlament 2024 per secció (Generalitat, CSV A20241-*-SE)
 │   │   ├── 2023_cortsvalencianes/   # Corts Valencianes 2023 per secció (Generalitat Valenciana, .ods)
+│   │   ├── Euskal-herria/           # Parlament Basc 2024 (Cas-csv/MesPv24_c.csv) i de Navarra 2023, per mesa
 │   │   └── sociodem/                # INE ADRH per secció (taules 30824, 30832)
 │   ├── maps/                        # Contorns de seccions de l'INE (SECC_CE_*.shp; NO al repositori)
 │   ├── reference/                   # Taules editables a mà (sí al repositori)
@@ -35,6 +36,8 @@ eleccions2026/
 │   │   ├── partits_2024.csv         # Candidatures del Parlament 2024 -> família
 │   │   ├── partits_corts_2023.csv   # Candidatures de les Corts 2023 -> família
 │   │   ├── municipis_corts_2023.csv # Codis INE dels noms de municipi de les Corts que no coincideixen
+│   │   ├── partits_euskadi_2024.csv # Candidatures del Parlament Basc 2024 -> família
+│   │   ├── partits_navarra_2023.csv # Candidatures del Parlament de Navarra 2023 -> família
 │   │   ├── families_partits.csv     # Famílies de partits comparables 2023-2026
 │   │   ├── etiquetes_families.csv   # Noms (ca/es) i colors de les famílies
 │   │   └── provincies.csv           # Codis INE, noms i comunitat
@@ -47,6 +50,7 @@ eleccions2026/
 │   ├── read_sociodem.R              # Lector de l'Atles de Renda (INE ADRH)
 │   ├── read_catalanes.R             # Lector dels resultats per secció de la Generalitat
 │   ├── read_corts.R                 # Lector de les Corts Valencianes i codificació de municipis
+│   ├── read_euskal_herria.R         # Lectors del Parlament Basc i del Parlament de Navarra (per mesa)
 │   ├── mapa.R                       # Dades i widgets dels mapes interactius per secció
 │   ├── aggregate.R                  # Mesa -> secció, unió entre eleccions
 │   ├── analysis.R                   # Ajust, quintils, correlacions
@@ -63,12 +67,14 @@ eleccions2026/
 │   ├── 06_construeix_seccions_2023_2026.R  # Fitxer integrat de seccions
 │   ├── 07_importa_catalanes_2024.R  # Parlament 2024 per secció
 │   ├── 08_construeix_mapa_seccions.R  # Contorns simplificats de Catalunya i del País Valencià (mapes)
-│   └── 09_importa_corts_2023.R      # Corts Valencianes 2023 per secció
+│   ├── 09_importa_corts_2023.R      # Corts Valencianes 2023 per secció
+│   └── 10_importa_euskal_herria.R   # Parlament Basc 2024 i Parlament de Navarra 2023 per secció
 ├── reports/                         # Informes Quarto (.qmd)
 │   ├── participacio_18h.qmd         # Avanç de les 18h (2026 vs 2023)
 │   ├── resultats_2026_ca.qmd        # Resultats 2026, en català (Espanya o Catalunya)
 │   ├── resultats_2026_es.qmd        # Resultats 2026, en castellà (Espanya)
 │   ├── resultats_2026_va.qmd        # Resultats 2026 al País Valencià, en valencià
+│   ├── resultats_2026_es_comunitat.qmd  # Resultats 2026 al País Basc o a Navarra, en castellà
 │   ├── _resultats_setup.qmd         # Càlculs i gràfics comuns dels informes de resultats
 │   ├── _multi_setup.qmd             # Dades per secció de totes les eleccions d'una comunitat
 │   ├── _autonomiques.qmd            # Apartat de les autonòmiques (Parlament 2024, Corts 2023)
@@ -122,9 +128,11 @@ Paquets: `dplyr`, `tidyr`, `readr`, `purrr`, `stringr`, `here`, `data.table`,
 `resultats_2026_ca.qmd`, `resultats_2026_es.qmd` i `resultats_2026_va.qmd`
 comparteixen càlculs i gràfics (`_resultats_setup.qmd`) i tenen dos
 paràmetres: `ambit` (`espanya`, `catalunya` o `pais_valencia`) i `lang` (`ca`,
-`es` o `va`). `va` és català amb formes valencianes: els textos comuns que hi
-canvien passen per `vv(ca, va)`. `00_executa_tot.R` genera quatre versions a
-`reports/`:
+`es` o `va`). `va` és català amb formes valencianes. Els apartats comuns dels
+informes de comunitat tenen els textos en les tres variants amb `txt(ca, es, va)`.
+`resultats_2026_es_comunitat.qmd` és la versió en castellà per al País Basc
+(`ambit: euskadi`) i Navarra (`ambit: navarra`). `00_executa_tot.R` genera
+aquestes versions a `reports/`:
 
 | Fitxer | Àmbit | Llengua |
 |---|---|---|
@@ -132,6 +140,8 @@ canvien passen per `vv(ca, va)`. `00_executa_tot.R` genera quatre versions a
 | `resultats_2026_espanya_es.html` | Espanya | castellà |
 | `resultats_2026_catalunya_ca.html` | Catalunya | català |
 | `resultats_2026_pais_valencia_va.html` | País Valencià | català (valencià) |
+| `resultats_2026_euskadi_es.html` | País Basc | castellà |
+| `resultats_2026_navarra_es.html` | Navarra | castellà |
 
 Per renderitzar-ne una a mà: `quarto render reports/resultats_2026_ca.qmd -P ambit:catalunya`.
 
@@ -139,8 +149,12 @@ Els informes de comunitat (Catalunya i País Valencià) hi afegeixen uns
 apartats comuns, amb les dades per secció de totes les eleccions disponibles
 (`_multi_setup.qmd`): a Catalunya, generals 2023, Parlament 2024 i generals
 2026; al País Valencià, Corts 2023 (maig), generals 2023 (juliol) i generals
-2026. Les eleccions s'identifiquen pel sufix de les columnes (`23`, `24`,
-`26` i `23c` per a les Corts). L'apartat 3 (`_autonomiques.qmd`) compara
+2026; al País Basc, generals 2023, Parlament Basc 2024 i generals 2026; a
+Navarra, Parlament de Navarra 2023 (maig), generals 2023 i 2026. Les eleccions
+s'identifiquen pel sufix de les columnes (`23`, `24`, `26`, `23c` per a les
+Corts i `23n` per al Parlament de Navarra). Navarra és uniprovincial: les
+comparacions "dins de cada província" hi són dins de la comunitat i l'informe
+no hi mostra el mapa de calor per províncies. L'apartat 3 (`_autonomiques.qmd`) compara
 l'autonòmica de cada comunitat amb les generals.
 
 Els mapes (`_mapes_seccions.qmd`) són dos: resultats de cada partit a cada
@@ -204,6 +218,12 @@ Si s'afegeix un informe nou, cal incloure'l a la llista `informes` de
   s'atura. Al fitxer, els vots de les candidatures sumen un 0,2 % més que el
   camp CANDIDATURES: els percentatges es calculen sobre la suma de candidatures
   i blancs. Cal el paquet `readODS`.
+- **Parlament Basc 2024 i Parlament de Navarra 2023:** resultats per mesa
+  amb codi INE de municipi, districte i secció. Les meses del Parlament Basc
+  es validen contra els totals per territori (`CirPV24_c.csv`); a Navarra es
+  descarten les meses del vot de l'exterior (municipi 990). UPN i PP compten
+  junts (família `pp`, com a les generals) i Geroa Bai té família pròpia
+  (`gbai`).
 - **Altres dades contextuals per secció:** `data/raw/<font>/`, i unir-les
   per `codi_seccio` (10 dígits).
 - **Cartografia:** els contorns de seccions de l'INE (`SECC_CE_*.shp`, ETRS89

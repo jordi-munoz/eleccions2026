@@ -1,15 +1,16 @@
-familia,ca,es,ca_catalunya,ca_pais_valencia,color
-psoe,PSOE,PSOE,PSC,PSPV-PSOE,#E30613
-pp,PP,PP,PP,PP,#1D5FA8
-vox,Vox,Vox,Vox,Vox,#5AA02C
-salf,SALF,SALF,SALF,SALF,#7A5230
-sumar_podemos,Sumar → FA i Podemos,Sumar → FA y Podemos,Sumar → Comuns i Podemos,Sumar-Compromís → Compromís-Podem,#A3327A
-erc,ERC,ERC,ERC,ERC,#E89A0C
-junts,Junts,Junts,Junts,Junts,#1FA89A
-bildu,EH Bildu,EH Bildu,EH Bildu,EH Bildu,#7FA61D
-pnv,EAJ-PNV,EAJ-PNV,EAJ-PNV,EAJ-PNV,#2E7D32
-bng,BNG,BNG,BNG,BNG,#5B9BD5
-cc,CC,CC,CC,CC,#D9A400
-adelante,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,#2BA34B
-cup,CUP,CUP,CUP,CUP,#C9B000
-alianca,Aliança Catalana,Aliança Catalana,Aliança Catalana,Aliança Catalana,#0E2A47
+familia,ca,es,ca_catalunya,ca_pais_valencia,es_euskadi,es_navarra,color
+psoe,PSOE,PSOE,PSC,PSPV-PSOE,PSE-EE (PSOE),PSN-PSOE,#E30613
+pp,PP,PP,PP,PP,PP,UPN + PP,#1D5FA8
+vox,Vox,Vox,Vox,Vox,Vox,Vox,#5AA02C
+salf,SALF,SALF,SALF,SALF,SALF,SALF,#7A5230
+sumar_podemos,Sumar → FA i Podemos,Sumar → FA y Podemos,Sumar → Comuns i Podemos,Sumar-Compromís → Compromís-Podem,Sumar → FA y Podemos,Sumar → FA y Podemos,#A3327A
+erc,ERC,ERC,ERC,ERC,ERC,ERC,#E89A0C
+junts,Junts,Junts,Junts,Junts,Junts,Junts,#1FA89A
+bildu,EH Bildu,EH Bildu,EH Bildu,EH Bildu,EH Bildu,EH Bildu,#7FA61D
+pnv,EAJ-PNV,EAJ-PNV,EAJ-PNV,EAJ-PNV,EAJ-PNV,EAJ-PNV,#2E7D32
+bng,BNG,BNG,BNG,BNG,BNG,BNG,#5B9BD5
+cc,CC,CC,CC,CC,CC,CC,#D9A400
+adelante,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,Adelante Andalucía,#2BA34B
+cup,CUP,CUP,CUP,CUP,CUP,CUP,#C9B000
+alianca,Aliança Catalana,Aliança Catalana,Aliança Catalana,Aliança Catalana,Aliança Catalana,Aliança Catalana,#0E2A47
+gbai,Geroa Bai,Geroa Bai,Geroa Bai,Geroa Bai,Geroa Bai,Geroa Bai,#F28C28

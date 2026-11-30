@@ -3,21 +3,20 @@
 #| include: false
 
 # Apartat de les eleccions autonòmiques de cada comunitat (Parlament 2024 a
-# Catalunya, Corts 2023 al País Valencià). Les dades les prepara
-# _multi_setup.qmd (d3, tot3, prov3, ANYS, AUT...).
+# Catalunya, Corts 2023 al País Valencià, Parlament Basc 2024 i Parlament de
+# Navarra 2023). Les dades les prepara _multi_setup.qmd (d3, tot3, prov3,
+# ANYS, AUT...).
 A <- AUT$id
-# Comparacions que es comenten al text i heatmap per província: de
-# l'autonòmica a les generals de 2026
-TXT <- if (ES_CAT) {
-  list(
+part_txt <- function(...) fmt_pct(pct3("part", ...))
+TXT <- list(
+  catalunya = list(
     titol = "Les eleccions al Parlament de 2024",
     intro = "Entre les generals de 2023 i les de 2026 hi va haver les eleccions al Parlament de Catalunya del 12 de maig de 2024. Les dades són els resultats per secció censal de la Generalitat, que no inclouen el vot de l'exterior (CERA). Les famílies de partits són les mateixes que a la resta de l'informe; el 2024 s'hi afegeixen la CUP i Aliança Catalana, que no es van presentar a les generals de 2026 (vegeu l'annex).",
     avis = "**Són eleccions de tipus diferent.** A Catalunya hi ha un vot dual conegut: una part de l'electorat vota diferent (o no vota) a les autonòmiques i a les generals. Els canvis entre 2024 i les generals d'abans i de després reflecteixen tant canvis d'opinió com aquesta diferència entre àmbits.",
     titol_31 = "Tres eleccions: 2023, 2024 i 2026",
     participacio = paste0(
-      "La participació va ser del ", fmt_pct(pct3("part", "23")), " a les generals de 2023, del ",
-      fmt_pct(pct3("part", "24")), " a les autonòmiques de 2024 i del ",
-      fmt_pct(pct3("part", "26")), " a les generals de 2026."
+      "La participació va ser del ", part_txt("23"), " a les generals de 2023, del ",
+      part_txt("24"), " a les autonòmiques de 2024 i del ", part_txt("26"), " a les generals de 2026."
     ),
     canvis = c(
       "De les generals de 2023 a les autonòmiques de 2024" = "23_24",
@@ -27,18 +26,15 @@ TXT <- if (ES_CAT) {
     titol_32 = "Per província: de 2024 a 2026",
     cap_heat = "Canvi del % de vot i de la participació entre les autonòmiques de 2024 i les generals de 2026, per província (punts percentuals). Blau: puja; vermell: baixa. Les famílies que no es presentaven un dels dos anys hi compten amb un 0 %; cel·la buida: no es presentava cap dels dos anys. L'escala de colors és la dels partits: la participació hi queda saturada.",
     titol_heat = "Canvi entre el Parlament 2024 i les generals 2026 (pp)"
-  )
-} else {
-  list(
+  ),
+  pais_valencia = list(
     titol = "Les eleccions a les Corts Valencianes de 2023",
     intro = "Dos mesos abans de les generals de 2023, el 28 de maig, hi va haver les eleccions a les Corts Valencianes. Les dades són els resultats per secció censal de la Generalitat Valenciana, que no inclouen el vot de l'exterior (CERA). Les famílies de partits són les mateixes que en la resta de l'informe: Compromís i Unides Podem-EUPV, que es van presentar per separat a les Corts i junts dins de Sumar en les generals de juliol, es compten conjuntament (vegeu l'annex). Ciutadans, que només es va presentar a les Corts (1,5 %), queda dins dels altres partits.",
     avis = "**Són eleccions de tipus diferent.** Una part de l'electorat vota diferent (o no vota) en les autonòmiques i en les generals, fins i tot amb només dos mesos de diferència. Els canvis entre les Corts de 2023 i les generals reflectixen tant canvis d'opinió com aquesta diferència entre àmbits.",
     titol_31 = "Tres eleccions: Corts 2023, generals 2023 i generals 2026",
     participacio = paste0(
-      "La participació va ser del ", fmt_pct(pct3("part", "23c")),
-      " en les autonòmiques de maig de 2023, del ", fmt_pct(pct3("part", "23")),
-      " en les generals de juliol de 2023 i del ", fmt_pct(pct3("part", "26")),
-      " en les generals de 2026."
+      "La participació va ser del ", part_txt("23c"), " en les autonòmiques de maig de 2023, del ",
+      part_txt("23"), " en les generals de juliol de 2023 i del ", part_txt("26"), " en les generals de 2026."
     ),
     canvis = c(
       "De les autonòmiques a les generals de 2023" = "23c_23",
@@ -48,8 +44,43 @@ TXT <- if (ES_CAT) {
     titol_32 = "Per província: de les Corts de 2023 a les generals de 2026",
     cap_heat = "Canvi del % de vot i de la participació entre les autonòmiques de 2023 i les generals de 2026, per província (punts percentuals). Blau: puja; roig: baixa. Les famílies que no es presentaven en una de les dos eleccions hi compten amb un 0 %. L'escala de colors és la dels partits: la participació hi queda saturada.",
     titol_heat = "Canvi entre les Corts 2023 i les generals 2026 (pp)"
+  ),
+  euskadi = list(
+    titol = "Las elecciones al Parlamento Vasco de 2024",
+    intro = "Entre las generales de 2023 y las de 2026 se celebraron las elecciones al Parlamento Vasco del 21 de abril de 2024. Los datos son los resultados por mesa del Gobierno Vasco, agregados por sección censal, sin el voto exterior (CERA). Las familias de partidos son las mismas que en el resto del informe: Sumar y Podemos, que en 2024 se presentaron por separado, se cuentan juntos (véase el anexo).",
+    avis = "**Son elecciones de distinto tipo.** En Euskadi hay un voto dual conocido: una parte del electorado vota distinto (o no vota) en las autonómicas y en las generales. Los cambios entre 2024 y las generales anteriores y posteriores reflejan tanto cambios de opinión como esta diferencia entre ámbitos.",
+    titol_31 = "Tres elecciones: 2023, 2024 y 2026",
+    participacio = paste0(
+      "La participación fue del ", part_txt("23"), " en las generales de 2023, del ",
+      part_txt("24"), " en las autonómicas de 2024 y del ", part_txt("26"), " en las generales de 2026."
+    ),
+    canvis = c(
+      "De las generales de 2023 a las autonómicas de 2024" = "23_24",
+      "De las autonómicas de 2024 a las generales de 2026" = "24_26"
+    ),
+    cap_tres = "% sobre votos válidos en las tres elecciones (sin CERA). Familias de partidos comparables (véase el anexo); sin punto: no se presentaba.",
+    titol_32 = "Por provincia: de 2024 a 2026",
+    cap_heat = "Cambio del % de voto y de la participación entre las autonómicas de 2024 y las generales de 2026, por provincia (puntos porcentuales). Azul: sube; rojo: baja. Las familias que no se presentaban en una de las dos elecciones cuentan con un 0 %. La escala de colores es la de los partidos: la participación queda saturada.",
+    titol_heat = "Cambio entre el Parlamento Vasco 2024 y las generales 2026 (pp)"
+  ),
+  navarra = list(
+    titol = "Las elecciones al Parlamento de Navarra de 2023",
+    intro = "Dos meses antes de las generales de 2023, el 28 de mayo, se celebraron las elecciones al Parlamento de Navarra. Los datos son los resultados por mesa del Gobierno de Navarra, agregados por sección censal, sin el voto de los residentes ausentes (CERA). Las familias de partidos son las mismas que en el resto del informe: UPN y PP, que en 2023 se presentaron por separado y en 2026 en coalición, se cuentan juntos, y Contigo-Zurekin (Podemos, IU y Batzarre) se compara con Sumar 2023 y con Frente Amplio y Podemos 2026 (véase el anexo).",
+    avis = "**Son elecciones de distinto tipo.** Una parte del electorado vota distinto (o no vota) en las autonómicas y en las generales, incluso con solo dos meses de diferencia. Los cambios entre el Parlamento de 2023 y las generales reflejan tanto cambios de opinión como esta diferencia entre ámbitos.",
+    titol_31 = "Tres elecciones: Parlamento de Navarra 2023, generales 2023 y generales 2026",
+    participacio = paste0(
+      "La participación fue del ", part_txt("23n"), " en las autonómicas de mayo de 2023, del ",
+      part_txt("23"), " en las generales de julio de 2023 y del ", part_txt("26"), " en las generales de 2026."
+    ),
+    canvis = c(
+      "De las autonómicas a las generales de 2023" = "23n_23",
+      "De las autonómicas de 2023 a las generales de 2026" = "23n_26"
+    ),
+    cap_tres = "% sobre votos válidos en las tres elecciones (sin CERA). Familias de partidos comparables (véase el anexo); sin punto: no se presentaba.",
+    titol_32 = NULL # una sola província: sense mapa de calor per províncies
   )
-}
+)[[AMBIT]]
+n_prov_aut <- dplyr::n_distinct(prov3$provincia)
 ```
 
 ## `r SEC_AUT`. `r TXT$titol`
@@ -102,12 +133,11 @@ cat(paste0(
 ))
 ```
 
-### `r SEC_AUT`.2 `r TXT$titol_32`
-
 ```{r}
-#| label: fig-heat-prov-aut
-#| fig-cap: !expr TXT$cap_heat
+#| results: asis
 #| fig-height: !expr if (ES_CAT) 2.8 else 2.4
+#| fig-width: 9
+# Mapa de calor per província (només si l'àmbit en té més d'una)
 fig_heat_aut <- function() {
   d <- prov3 |>
     filter(any %in% c(A, "26")) |>
@@ -116,8 +146,8 @@ fig_heat_aut <- function() {
     filter(de > 0 | a > 0) |>
     mutate(
       dif = a - de,
-      nom = if_else(familia == "part", "Participació", nom_fam(familia)),
-      nom = factor(nom, levels = c("Participació", nom_fam(FAMS_MULTI))),
+      nom = if_else(familia == "part", NOM_PART, nom_fam(familia)),
+      nom = factor(nom, levels = c(NOM_PART, nom_fam(FAMS_MULTI))),
       provincia = forcats::fct_rev(factor(provincia))
     )
   # Escala segons els partits: la participació (canvis molt més grans) se satura
@@ -131,8 +161,12 @@ fig_heat_aut <- function() {
     theme_informe(base_size = 10) +
     theme(panel.grid = element_blank())
 }
-p <- fig_heat_aut()
-desa_multi(p, paste0("14_canvi_provincia_", A, "_26"), TXT$titol_heat,
-           height = if (ES_CAT) 3.2 else 2.8, width = 10)
-p
+if (!is.null(TXT$titol_32) && n_prov_aut > 1) {
+  cat("\n\n### ", SEC_AUT, ".2 ", TXT$titol_32, "\n\n", sep = "")
+  p <- fig_heat_aut()
+  desa_multi(p, paste0("14_canvi_provincia_", A, "_26"), TXT$titol_heat,
+             height = if (ES_CAT) 3.2 else 2.8, width = 10)
+  print(p)
+  cat("\n\n*", TXT$cap_heat, "*\n\n", sep = "")
+}
 ```

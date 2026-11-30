@@ -13,7 +13,8 @@ scripts <- c(
   "06_construeix_seccions_2023_2026.R",
   "07_importa_catalanes_2024.R",
   "08_construeix_mapa_seccions.R",
-  "09_importa_corts_2023.R"
+  "09_importa_corts_2023.R",
+  "10_importa_euskal_herria.R"
 )
 
 for (s in scripts) {
@@ -49,6 +50,17 @@ informes <- list(
   list(
     qmd = "resultats_2026_va.qmd", params = NULL,
     html = "resultats_2026_pais_valencia_va.html"
+  ),
+  # País Basc i Navarra, en castellà
+  list(
+    qmd = "resultats_2026_es_comunitat.qmd", params = c(ambit = "euskadi"),
+    html = "resultats_2026_euskadi_es.html",
+    title = "Elecciones generales 2026 en el País Vasco: participación y resultados"
+  ),
+  list(
+    qmd = "resultats_2026_es_comunitat.qmd", params = c(ambit = "navarra"),
+    html = "resultats_2026_navarra_es.html",
+    title = "Elecciones generales 2026 en Navarra: participación y resultados"
   )
 )
 for (inf in informes) {

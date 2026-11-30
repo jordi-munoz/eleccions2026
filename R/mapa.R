@@ -107,7 +107,7 @@ CSS_MAPA <- "
   box-shadow: 0 1px 4px rgba(0,0,0,.25); font-size: 13px; line-height: 1.3; }
 .mapa-sel { display: block; margin: 0 0 6px; font-weight: 600; }
 .mapa-sel:last-child { margin-bottom: 0; }
-.mapa-sel select { display: block; margin-top: 2px; font-weight: 400; max-width: 240px; }
+.mapa-sel select { display: block; margin-top: 2px; font-weight: 400; max-width: 340px; }
 .mapa-lleg { min-width: 180px; max-width: 220px; }
 .mapa-lleg-t { font-weight: 600; margin-bottom: 4px; }
 .mapa-grad { height: 10px; border-radius: 2px; }
