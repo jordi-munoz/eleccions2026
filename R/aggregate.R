@@ -2,9 +2,20 @@
 
 GRUPS <- c("esquerres_sense_psoe", "psoe", "dreta", "extrema_dreta", "altres")
 
-# Partits que s'analitzen individualment (columna `partit` de partits_*.csv).
-# El PSOE no hi és perquè ja coincideix amb el grup "psoe".
-PARTITS <- c("pp", "vox")
+# Partits de dreta que s'analitzen individualment (columna `partit` de
+# partits_*.csv). La resta de la dreta forma "altres dretes". El PSOE no
+# cal perquè ja coincideix amb el grup "psoe".
+DRETES_INDIVIDUALS <- c("pp", "vox", "salf")
+
+#' Partits individuals definits en una taula de classificació
+#'
+#' @param classificacio Taula amb la columna `partit` (buida o NA si no hi
+#'   ha partit individual).
+#' @return Vector ordenat de codis de partit.
+nivells_partit <- function(classificacio) {
+  p <- classificacio$partit
+  sort(unique(p[!is.na(p) & p != ""]))
+}
 
 #' Vots per grup ideològic i secció, a partir dels vots per mesa
 #'
@@ -47,6 +58,35 @@ vots_grup_seccio <- function(vots, classificacio, columna = "grup",
     )
 }
 
+#' Vots de cada candidatura per secció (format llarg)
+#'
+#' @param vots Vots per mesa i candidatura (codi_seccio, codi_candidatura,
+#'   vots).
+#' @param classificacio Taula de partits (codi_candidatura, sigles, grup, partit
+#'   i la columna d'agrupació estatal).
+#' @param col_agrupacio Nom de la columna d'agrupació estatal a `classificacio`
+#'   (`codi_acum_nacional` el 2023, `codi_agrupacio` el 2026).
+#' @return codi_seccio, codi_candidatura, codi_agrupacio, sigles, grup, partit,
+#'   vots.
+vots_candidatura_seccio <- function(vots, classificacio,
+                                    col_agrupacio = "codi_agrupacio") {
+  vots |>
+    dplyr::summarise(
+      vots = sum(vots),
+      .by = c(codi_seccio, codi_candidatura)
+    ) |>
+    dplyr::left_join(
+      classificacio |>
+        dplyr::select(
+          codi_candidatura,
+          codi_agrupacio = dplyr::all_of(col_agrupacio),
+          sigles, grup, partit
+        ),
+      by = "codi_candidatura"
+    ) |>
+    dplyr::relocate(vots, .after = dplyr::last_col())
+}
+
 #' Resultats d'unes eleccions MIR agregats per secció
 #'
 #' @param mesas Sortida de read_mir_mesas().
@@ -68,6 +108,8 @@ seccions_mir <- function(mesas, vots_grup, vots_partit = NULL) {
       votants_avanc2 = sum(votants_avanc2),
       votants = sum(votants),
       vots_valids = sum(vots_valids),
+      vots_blanc = sum(vots_blanc),
+      vots_nuls = sum(vots_nuls),
       .by = c(codi_seccio, codi_prov, codi_mun, districte, seccio)
     ) |>
     dplyr::left_join(vots_grup, by = "codi_seccio") |>
@@ -77,20 +119,22 @@ seccions_mir <- function(mesas, vots_grup, vots_partit = NULL) {
       part_final = 100 * votants / cens,
       # Pes dels votants absents de l'avanç de les 18h (vot tardà + correu)
       pct_votants_post18h = 100 * (votants - votants_avanc2) / votants,
+      pct_blanc = 100 * vots_blanc / vots_valids,
+      pct_nuls = 100 * vots_nuls / votants,
       dplyr::across(
-        dplyr::starts_with("vots_") & !dplyr::any_of("vots_valids"),
+        dplyr::starts_with("vots_") &
+          !dplyr::any_of(c("vots_valids", "vots_blanc", "vots_nuls")),
         ~ 100 * .x / vots_valids,
         .names = "pct_{sub('vots_', '', .col)}"
       ),
       pct_bloc_esquerra = pct_psoe + pct_esquerres_sense_psoe,
       pct_bloc_dreta = pct_dreta + pct_extrema_dreta
     )
-  if (all(c("pct_pp", "pct_vox") %in% names(out))) {
-    # Dretes diferents del PP i Vox (Junts, PNB, UPN, PDeCAT, PAR i Falange)
-    out <- dplyr::mutate(
-      out,
-      pct_altres_dretes = pct_bloc_dreta - pct_pp - pct_vox
-    )
+  individuals <- intersect(paste0("pct_", DRETES_INDIVIDUALS), names(out))
+  if (length(individuals) > 0) {
+    # Dretes diferents de les analitzades individualment (Junts, PNB, UPN...)
+    out$pct_altres_dretes <- out$pct_bloc_dreta -
+      rowSums(as.matrix(out[individuals]))
   }
   out
 }
@@ -121,7 +165,7 @@ seccions_avanc <- function(avanc) {
 #' Uneix 2023 i 2026 per secció i calcula els canvis
 #'
 #' @param s23 Sortida de seccions_mir() per al 2023.
-#' @param s26 Sortida de seccions_avanc() per al 2026.
+#' @param s26 Sortida de seccions_avanc() o de seccions_mir() per al 2026.
 #' @param max_canvi_cens Canvi relatiu màxim del cens per considerar que la
 #'   secció no s'ha redibuixat.
 uneix_seccions <- function(s23, s26, max_canvi_cens = 0.15) {
@@ -133,7 +177,7 @@ uneix_seccions <- function(s23, s26, max_canvi_cens = 0.15) {
     s26, ~ paste0(.x, "_26"),
     -c(codi_seccio, codi_prov, codi_mun, districte, seccio)
   )
-  dplyr::full_join(s23, s26,
+  out <- dplyr::full_join(s23, s26,
     by = c("codi_seccio", "codi_prov", "codi_mun", "districte", "seccio")
   ) |>
     dplyr::mutate(
@@ -144,6 +188,42 @@ uneix_seccions <- function(s23, s26, max_canvi_cens = 0.15) {
       dif_14h = part_14h_26 - part_14h_23,
       dif_18h = part_18h_26 - part_18h_23
     )
+  # Participació final: només si tots dos anys tenen resultats definitius
+  if (all(c("part_final_23", "part_final_26") %in% names(out))) {
+    out$dif_final <- out$part_final_26 - out$part_final_23
+  }
+  out
+}
+
+#' Afegeix informació de context a una taula de seccions
+#'
+#' Uneix, per secció o municipi: noms de província i comunitat, nom del
+#' municipi, indicadors sociodemogràfics de l'INE per secció i població
+#' municipal (amb el tram de mida).
+#'
+#' @param df Taula amb codi_seccio, codi_prov i codi_mun.
+#' @param provincies Taula de referència de províncies.
+#' @param municipis Noms de municipi (codi_prov, codi_mun, municipi).
+#' @param sociodem Indicadors per secció (codi_seccio, ...).
+#' @param sociodem_mun Indicadors per municipi (codi_municipi, poblacio, ...).
+afegeix_context <- function(df, provincies, municipis, sociodem, sociodem_mun) {
+  df |>
+    dplyr::left_join(provincies, by = "codi_prov") |>
+    dplyr::left_join(municipis, by = c("codi_prov", "codi_mun")) |>
+    # Els indicadors de l'INE s'uneixen pel codi de secció vigent a l'any de
+    # referència: les seccions redibuixades després quedaran amb NA.
+    dplyr::left_join(sociodem, by = "codi_seccio") |>
+    dplyr::mutate(te_sociodem = !is.na(renda_neta_persona)) |>
+    dplyr::left_join(
+      sociodem_mun |>
+        dplyr::transmute(
+          codi_prov = substr(codi_municipi, 1, 2),
+          codi_mun = substr(codi_municipi, 3, 5),
+          poblacio_mun = poblacio
+        ),
+      by = c("codi_prov", "codi_mun")
+    ) |>
+    dplyr::mutate(mida_mun = mida_municipi(poblacio_mun))
 }
 
 #' Quintils (1-5); NA si la variable no té variació

@@ -24,3 +24,6 @@ reports/.quarto/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Cartografia (INE): gran i regenerable
+data/maps/

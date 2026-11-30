@@ -12,31 +12,16 @@
 source(here::here("R", "utils.R"))
 load_project_functions()
 
-provincies <- read_reference("provincies.csv")
-municipis <- read_processed("municipis")
-
 unides <- uneix_seccions(
   read_processed("seccions_2023"),
   read_processed("seccions_avanc_2026")
 ) |>
-  dplyr::left_join(provincies, by = "codi_prov") |>
-  dplyr::left_join(municipis, by = c("codi_prov", "codi_mun")) |>
-  # Indicadors sociodemogràfics (INE ADRH). S'uneixen pel codi de secció
-  # vigent a l'any de referència: les seccions redibuixades després no
-  # trobaran correspondència i quedaran amb NA.
-  dplyr::left_join(read_processed("sociodem"), by = "codi_seccio") |>
-  dplyr::mutate(te_sociodem = !is.na(renda_neta_persona)) |>
-  # Població municipal (INE, total del municipi) i trams de mida
-  dplyr::left_join(
-    read_processed("sociodem_municipis") |>
-      dplyr::transmute(
-        codi_prov = substr(codi_municipi, 1, 2),
-        codi_mun = substr(codi_municipi, 3, 5),
-        poblacio_mun = poblacio
-      ),
-    by = c("codi_prov", "codi_mun")
-  ) |>
-  dplyr::mutate(mida_mun = mida_municipi(poblacio_mun))
+  afegeix_context(
+    provincies = read_reference("provincies.csv"),
+    municipis = read_processed("municipis"),
+    sociodem = read_processed("sociodem"),
+    sociodem_mun = read_processed("sociodem_municipis")
+  )
 
 vars_perfil <- names(ETIQUETES_PERFIL)
 

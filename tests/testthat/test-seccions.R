@@ -6,7 +6,7 @@ test_that("vots_grup_seccio amb resta = NULL descarta vots sense partit", {
     codi_candidatura = c("p1", "p2", "p3"), partit = c("pp", NA, "")
   )
   out <- vots_grup_seccio(vots, cls,
-    columna = "partit", nivells = PARTITS, resta = NULL
+    columna = "partit", nivells = c("pp", "vox"), resta = NULL
   )
   expect_equal(out$vots_pp, 5)
   expect_equal(out$vots_vox, 0)
@@ -18,7 +18,7 @@ test_that("seccions_mir agrega meses i calcula percentatges i blocs", {
     districte = "01", seccio = "001",
     cens_escrutini = c(400, 600), votants_avanc1 = c(100, 200),
     votants_avanc2 = c(200, 300), votants = c(300, 400),
-    vots_valids = c(290, 390)
+    vots_valids = c(290, 390), vots_blanc = c(0, 0), vots_nuls = c(10, 10)
   )
   vots_grup <- tibble::tibble(
     codi_seccio = "0800101001",
@@ -44,7 +44,8 @@ test_that("seccions_mir sense partits no calcula altres dretes", {
   mesas <- tibble::tibble(
     codi_seccio = "X", codi_prov = "08", codi_mun = "001", districte = "01",
     seccio = "001", cens_escrutini = 100, votants_avanc1 = 20,
-    votants_avanc2 = 40, votants = 60, vots_valids = 50
+    votants_avanc2 = 40, votants = 60, vots_valids = 50,
+    vots_blanc = 0, vots_nuls = 10
   )
   vots_grup <- tibble::tibble(
     codi_seccio = "X", vots_esquerres_sense_psoe = 10, vots_psoe = 10,
@@ -59,7 +60,8 @@ test_that("seccions_mir posa zero als partits absents d'una secció", {
   mesas <- tibble::tibble(
     codi_seccio = c("X", "Y"), codi_prov = "38", codi_mun = "001",
     districte = "01", seccio = c("001", "002"), cens_escrutini = 100,
-    votants_avanc1 = 20, votants_avanc2 = 40, votants = 60, vots_valids = 50
+    votants_avanc1 = 20, votants_avanc2 = 40, votants = 60, vots_valids = 50,
+    vots_blanc = 0, vots_nuls = 10
   )
   vots_grup <- tibble::tibble(
     codi_seccio = c("X", "Y"), vots_esquerres_sense_psoe = 10, vots_psoe = 10,

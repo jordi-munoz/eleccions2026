@@ -1,0 +1,253 @@
+---
+title: "Elecciones generales 2026: participación y resultados"
+subtitle: "Dónde se ha movilizado más el electorado y dónde han crecido o retrocedido los partidos, por sección censal"
+date: today
+date-format: "D/M/YYYY"
+lang: es
+params:
+  ambit: espanya
+  lang: es
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 5.5
+    fig-dpi: 150
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+{{< include _resultats_setup.qmd >}}
+
+::: {.callout-note appearance="simple"}
+**`r if (ES_CAT) "Cataluña" else "España"`.** Resultados por mesa del escrutinio del Ministerio del Interior (`r format(max(read_processed("avanc_2026_mesa")$data_fitxer), "%d/%m/%Y")` y madrugada siguiente, 99,99 % escrutado), comparados con los de las generales del 23 de julio de 2023. No incluye el voto exterior (CERA).
+:::
+
+## Resumen
+
+- **La participación ha pasado del `r fmt_pct(totals$part_23)` al `r fmt_pct(totals$part_26)`** (`r fmt_pp(totals$dif_part)`). Donde más ha subido es en `r llista(per_prov |> slice_max(dif_part, n = n_top) |> pull(provincia))` y donde menos, en `r llista(per_prov |> slice_min(dif_part, n = n_top) |> pull(provincia))`.
+- **¿Dónde se ha movilizado más el electorado?** Dentro de cada provincia, la subida ha sido mayor donde en 2023 se votó menos (`r fr(r_conv)`): las zonas de baja participación se han acercado al resto. Además, `r frase_part(top_cor(filter(cor_part, variable != "part_final_23"), 1)$etiqueta, top_cor(filter(cor_part, variable != "part_final_23"), 1)$r)`.
+- **Resultados:** `r llista(paste0(nom_fam(FAMS), " ", sapply(FAMS, \(f) fmt_pp(totals[[paste0("dif_", f)]]))))`.
+- **¿Quién ha capitalizado la movilización?** El cambio que más se asocia a la subida de la participación es el de **`r nom_fam(cor_mob$familia[1])`** (`r fr(cor_mob$r[1])`); el que menos, el de **`r nom_fam(cor_mob$familia[nrow(cor_mob)])`** (`r fr(cor_mob$r[nrow(cor_mob)])`).
+
+## Datos y método
+
+- **Unidad de análisis:** la sección censal. Para comparar 2023 y 2026 se usan las secciones que no se han redibujado (el censo no ha cambiado más de un ±15 %), con 100 electores o más y votantes ambos años: `r fmt_num(nrow(base), 0)` secciones, el `r fmt_pct(pct_cens_base, 0)` del censo. Los totales y las cifras por provincia incluyen todas las secciones.
+- **Dentro de cada provincia:** todas las comparaciones entre secciones se hacen dentro de cada provincia (correlaciones sobre las desviaciones respecto de la media provincial; quintiles calculados en cada provincia). Así, las diferencias entre territorios no se mezclan con las diferencias entre barrios.
+- **Perfil de cada sección:** voto de 2023 a cada partido e indicadores del INE (2024): renta neta por persona, población de 65 años o más, población extranjera, hogares unipersonales y tamaño del municipio.
+- **Resultados de los partidos:** % sobre votos válidos. Algunos partidos se han reconfigurado entre elecciones, de modo que se comparan *familias* (véase el anexo): por ejemplo, Sumar 2023 con Frente Amplio + Podemos + Compromís 2026.
+
+::: {.callout-warning collapse="true"}
+## Cómo leer estos resultados
+
+- **Son datos agregados, no individuales.** Que un partido crezca más donde había más voto a otro partido no significa que sus votantes se hayan pasado de uno a otro (falacia ecológica). Indica *dónde* se han producido los cambios, no *quién* los ha hecho.
+- **Regresión a la media.** Los partidos tienden a bajar más donde eran más fuertes y a subir más donde eran más débiles. Las correlaciones del cambio de un partido con su propio voto de 2023 deben leerse con esta precaución.
+- **Correlaciones, no causas.** Las variables están relacionadas entre sí (renta, edad, tamaño del municipio...). El modelo de la sección 1.4 las considera todas a la vez para la participación.
+:::
+
+## 1. Participación
+
+### 1.1 Por provincia
+
+```{r}
+#| label: fig-part-prov
+#| fig-cap: "Participación (sin CERA) en 2023 y en 2026, ordenado por el cambio."
+#| fig-height: !expr if (ES_CAT) 3 else 10
+p <- fig_part_prov()
+desa(p, "01_participacion_provincia", "Participación en 2023 y en 2026",
+     height = if (ES_CAT) 3.5 else 10)
+p
+```
+
+### 1.2 ¿Dónde ha subido más la participación?
+
+Correlación, dentro de cada provincia, entre el perfil de cada sección y el cambio de participación. Un valor positivo significa que la participación ha subido más donde el valor de la variable era más alto.
+
+```{r}
+#| label: fig-cor-part
+#| fig-cap: "Correlación intraprovincial (r, ponderada por el censo) entre el perfil de la sección y el cambio de participación 2023-2026. Líneas: intervalo de confianza del 95 %."
+#| fig-height: 5
+p <- fig_cor_part()
+desa(p, "02_correlaciones_participacion", "¿Dónde ha subido más la participación?", height = 5.5)
+p
+```
+
+**Las relaciones más fuertes:**
+
+```{r}
+#| results: asis
+cc <- top_cor(cor_part, 5)
+cat(paste0("- ", purrr::map2_chr(cc$etiqueta, cc$r, frase_part), ".", collapse = "\n"))
+```
+
+### 1.3 Por quintiles y por tamaño del municipio
+
+Cambio de participación de las secciones de cada quintil respecto de la media de su provincia. Q1 es el 20 % de secciones de la provincia con el valor más bajo de la variable y Q5, el 20 % con el más alto.
+
+```{r}
+#| label: fig-q-part-vot
+#| fig-cap: "Cambio de participación respecto de la provincia según el voto de 2023. Barras: intervalo de confianza del 95 %."
+#| fig-height: !expr if (ES_CAT) 6.5 else 4.5
+p <- fig_quintils(q_part_vot)
+desa(p, "03_participacion_voto2023", "Cambio de participación según el voto de 2023",
+     height = if (ES_CAT) 7 else 5)
+p
+```
+
+```{r}
+#| label: fig-q-part-sd
+#| fig-cap: "Cambio de participación respecto de la provincia según el perfil sociodemográfico (INE, 2024). Barras: intervalo de confianza del 95 %."
+#| fig-height: 6
+p <- fig_quintils(q_part_sd, ncol = 2)
+desa(p, "04_participacion_sociodemografia", "Cambio de participación según el perfil sociodemográfico",
+     height = 6.5)
+p
+```
+
+```{r}
+#| label: fig-mida-part
+#| fig-cap: "Cambio de participación respecto de la provincia según el tamaño del municipio. Barras: intervalo de confianza del 95 %."
+#| fig-height: 4
+p <- fig_mida(q_part_mida)
+desa(p, "05_participacion_tamano", "Cambio de participación según el tamaño del municipio", height = 4.5)
+p
+```
+
+### 1.4 Todo a la vez
+
+Muchas de estas variables van juntas: los barrios de renta baja son también los que votaban menos. Para separar sus efectos, el modelo siguiente estima el cambio de participación con todas las variables a la vez (dentro de cada provincia, estandarizadas: cada coeficiente es el efecto de una desviación típica más). Se presenta con y sin controlar por la participación de 2023.
+
+```{r}
+#| label: fig-coef
+#| fig-cap: "Coeficientes estandarizados de una regresión del cambio de participación con efectos fijos de provincia (ponderada por el censo). Líneas: intervalo de confianza del 95 %."
+#| fig-height: 5
+p <- fig_coef()
+desa(p, "06_modelo_participacion", "Cambio de participación: efectos a igualdad del resto", height = 5.5)
+p
+```
+
+```{r}
+#| include: false
+b_conv <- coef_part |> filter(x == "part_final_23") |> pull(estimate)
+coef_amb <- coef_part |> filter(model == MODELS[2], x != "part_final_23") |>
+  arrange(desc(abs(estimate)))
+coef_sense <- coef_part |> filter(model == MODELS[1]) |>
+  arrange(desc(abs(estimate)))
+r2_amb <- unique(coef_part$r2_within[coef_part$model == MODELS[2]])
+```
+
+- **La convergencia es el factor dominante.** Una desviación típica más de participación en 2023 se asocia a `r fmt_pp(b_conv)` de cambio, a igualdad del resto. El modelo explica el `r fmt_num(100 * r2_amb, 0)` % de la variación dentro de cada provincia.
+- **Sin este control,** la variable con más peso es `r minuscula(coef_sense$etiqueta[1])` (`r fmt_num(coef_sense$estimate[1], 2)` pp por desviación). **Con el control,** es `r minuscula(coef_amb$etiqueta[1])` (`r fmt_num(coef_amb$estimate[1], 2)`), seguida de `r minuscula(coef_amb$etiqueta[2])` (`r fmt_num(coef_amb$estimate[2], 2)`).
+- Las variables que cambian mucho entre los dos modelos (como la renta) actúan sobre todo *a través* de la participación de 2023: donde se votaba menos, que a menudo son zonas de renta baja, es donde más ha crecido.
+
+## 2. Resultados
+
+### 2.1 Resultado global
+
+```{r}
+#| label: fig-resultats
+#| fig-cap: "% sobre votos válidos en 2023 y en 2026 (sin CERA). Familias de partidos comparables (véase el anexo)."
+#| fig-height: !expr if (ES_CAT) 4.5 else 3.5
+p <- fig_resultats()
+desa(p, "07_resultados", "Resultados 2023 y 2026", height = if (ES_CAT) 4.5 else 3.8)
+p
+```
+
+SALF (Se Acabó La Fiesta) no se presentaba en 2023: su cambio es su resultado de 2026. El espacio de Sumar se ha fragmentado entre Frente Amplio, Podemos y Compromís, que se comparan conjuntamente con Sumar 2023.
+
+### 2.2 Por provincia
+
+```{r}
+#| label: fig-heat-prov
+#| fig-cap: "Cambio del % de voto 2023-2026 por provincia (puntos porcentuales). Azul: sube; rojo: baja. Escala saturada en el percentil 95."
+#| fig-height: !expr if (ES_CAT) 2.8 else 11
+p <- fig_heat_prov()
+desa(p, "08_cambio_provincia", "Cambio del % de voto por provincia (pp)",
+     height = if (ES_CAT) 3.2 else 11, width = if (ES_CAT) 9 else 7)
+p
+```
+
+`r nota_absents`
+
+### 2.3 Dónde han crecido y dónde han retrocedido los partidos
+
+Correlación, dentro de cada provincia, entre el cambio del % de voto de cada partido y el perfil de la sección. Un valor positivo (azul) significa que al partido le ha ido mejor (ha subido más o bajado menos) donde el valor de la variable era más alto.
+
+```{r}
+#| label: fig-heat-cor
+#| fig-cap: "Correlación intraprovincial (r, ponderada por el censo) entre el cambio del % de voto de cada partido y el perfil de la sección."
+#| fig-height: !expr if (ES_CAT) 4.5 else 3.5
+#| fig-width: 10
+p <- fig_heat_cor()
+desa(p, "09_correlaciones_partidos", "Dónde han crecido y dónde han retrocedido los partidos",
+     height = if (ES_CAT) 4.8 else 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0("- ", purrr::map_chr(FAMS, descriu_fam), collapse = "\n"))
+```
+
+### 2.4 Renta y tamaño del municipio
+
+```{r}
+#| label: fig-fam-renda
+#| fig-cap: "Cambio del % de voto respecto de la provincia por quintil de renta por persona dentro de cada provincia (Q1: renta más baja; Q5: más alta). Barras: intervalo de confianza del 95 %."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_renda, tr("Quintil de renda", "Quintil de renta"))
+desa(p, "10_partidos_renta", "Cambio del % de voto según la renta", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| label: fig-fam-mida
+#| fig-cap: "Cambio del % de voto respecto de la provincia según el tamaño del municipio (de menos de 1.000 a más de 500.000 habitantes)."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_mida()
+desa(p, "11_partidos_tamano", "Cambio del % de voto según el tamaño del municipio", height = 3.8, width = 10.5)
+p
+```
+
+### 2.5 ¿Quién ha capitalizado la movilización?
+
+Cambio del % de voto de cada partido según el quintil de subida de la participación dentro de cada provincia. Si a un partido le va mejor en las secciones donde más ha subido la participación (Q5), la movilización le ha favorecido.
+
+```{r}
+#| label: fig-fam-mob
+#| fig-cap: "Cambio del % de voto respecto de la provincia por quintil de cambio de participación (Q1: donde menos ha subido; Q5: donde más). Barras: intervalo de confianza del 95 %."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_part, tr("Quintil de pujada de la participació", "Quintil de subida de la participación"))
+desa(p, "12_partidos_movilizacion", "Cambio del % de voto según la subida de la participación",
+     height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0(
+  "- **", nom_fam(cor_mob$familia), "**: ", fr(cor_mob$r), ".",
+  collapse = "\n"
+))
+```
+
+Las correlaciones positivas indican que al partido le ha ido mejor donde la participación ha subido más; las negativas, que le ha ido peor. Por la falacia ecológica, esto no demuestra que los nuevos votantes lo hayan votado, pero sí que la movilización se ha concentrado en zonas donde ha crecido.
+
+## Anexo: familias de partidos
+
+```{r}
+#| label: tbl-families
+#| tbl-cap: "Correspondencia de candidaturas entre 2023 y 2026 en el ámbito del informe (editable en data/reference/families_partits.csv)."
+taula_families("nota_es") |>
+  rename(Familia = familia, Notas = nota) |>
+  knitr::kable()
+```

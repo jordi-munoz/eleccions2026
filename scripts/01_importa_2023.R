@@ -6,6 +6,7 @@
 # Sortida:
 #   · data/processed/seccions_2023.rds
 #   · data/processed/municipis.rds
+#   · data/processed/vots_candidatura_seccio_2023.rds (format llarg)
 
 source(here::here("R", "utils.R"))
 load_project_functions()
@@ -32,9 +33,15 @@ seccions23 <- seccions_mir(
   vots_grup = vots_grup_seccio(vots23, partits23),
   vots_partit = vots_grup_seccio(vots23, partits23,
     columna = "partit",
-    nivells = PARTITS, resta = NULL
+    nivells = nivells_partit(partits23), resta = NULL
   )
 )
 
 save_processed(seccions23, "seccions_2023")
 save_processed(municipis, "municipis")
+save_processed(
+  vots_candidatura_seccio(vots23, partits23,
+    col_agrupacio = "codi_acum_nacional"
+  ),
+  "vots_candidatura_seccio_2023"
+)

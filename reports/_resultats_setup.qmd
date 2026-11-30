@@ -1,0 +1,402 @@
+```{r}
+#| label: setup
+#| include: false
+
+# Part comuna dels informes de resultats 2026 (inclosa des de
+# resultats_2026_ca.qmd i resultats_2026_es.qmd). Paràmetres:
+#   params$ambit: "espanya" o "catalunya"
+#   params$lang:  "ca" o "es"
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+source(here::here("R", "utils.R"))
+load_project_functions()
+
+AMBIT <- params$ambit
+LANG <- params$lang
+ES_CAT <- AMBIT == "catalunya"
+tr <- function(ca, es) if (LANG == "es") es else ca
+
+# Famílies de partits ---------------------------------------------------------
+etiq_fam <- read_reference("etiquetes_families.csv")
+col_etiq <- if (LANG == "ca" && ES_CAT) "ca_catalunya" else LANG
+nom_fam <- function(f) stats::setNames(etiq_fam[[col_etiq]], etiq_fam$familia)[f]
+color_fam <- stats::setNames(etiq_fam$color, etiq_fam$familia)
+etiqueta <- function(v) etiqueta_variable(v, LANG, etiq_fam, AMBIT)
+
+FAMS <- if (ES_CAT) {
+  c("psoe", "erc", "pp", "vox", "junts", "sumar_podemos", "salf")
+} else {
+  c("pp", "psoe", "vox", "sumar_podemos", "salf")
+}
+FAMS_VOT <- setdiff(FAMS, "salf") # SALF no es presentava el 2023
+
+i_ <- tr(" i ", " y ")
+llista <- function(x) {
+  if (length(x) <= 1) return(x)
+  paste0(paste(x[-length(x)], collapse = ", "), i_, x[length(x)])
+}
+
+# Dades ---------------------------------------------------------------------
+seccions <- read_processed("seccions_2023_2026") |> filtra_ambit(AMBIT)
+if (LANG == "es") {
+  # Noms de província en castellà
+  seccions <- seccions |>
+    select(-provincia) |>
+    left_join(select(read_reference("provincies.csv"), codi_prov, provincia = provincia_es),
+              by = "codi_prov")
+}
+totals <- agrega_resultats(seccions, FAMS)
+per_prov <- agrega_resultats(seccions, FAMS, by = "provincia")
+n_top <- if (nrow(per_prov) <= 4) 1 else 3 # províncies a citar al resum
+# Famílies sense cap vot en una província el 2023 (no s'hi presentaven): el
+# seu canvi en aquella província és el resultat sencer de 2026
+absents_23 <- purrr::map(FAMS_VOT, \(f) {
+  per_prov |>
+    filter(.data[[paste0("pct_", f, "_23")]] == 0, .data[[paste0("pct_", f, "_26")]] > 0) |>
+    transmute(familia = f, provincia)
+}) |> purrr::list_rbind()
+nota_absents <- if (nrow(absents_23) == 0) "" else {
+  paste0(tr("Compte: ", "Atención: "), llista(paste0(
+    nom_fam(absents_23$familia), tr(" no tenia vots a ", " no tenía votos en "),
+    absents_23$provincia
+  )), tr(
+    " el 2023, segons el fitxer oficial; el canvi és tot el resultat de 2026.",
+    " en 2023, según el fichero oficial; el cambio es todo el resultado de 2026."
+  ))
+}
+pct_cup_23 <- agrega_resultats(seccions, "cup")$pct_cup_23
+
+XS_VOT <- paste0("pct_fam_", FAMS_VOT, "_23")
+XS_SD <- c(
+  "renda_neta_persona", "pct_65mes", "pct_estrangera",
+  "pct_llars_unipersonals", "log_poblacio_mun"
+)
+YS_FAM <- paste0("dif_fam_", FAMS)
+
+base <- seccions_comparables(seccions) |>
+  mutate(
+    log_renda = log(renda_neta_persona),
+    log_poblacio_mun = log(poblacio_mun)
+  ) |>
+  afegeix_quintils(c(XS_VOT, XS_SD, "dif_final")) |>
+  afegeix_relatius(c("dif_final", YS_FAM))
+
+pct_cens_base <- 100 * sum(base$cens_26) / sum(seccions$cens_26, na.rm = TRUE)
+
+# Participació ----------------------------------------------------------------
+cor_part <- correlacions(base, c(XS_VOT, XS_SD, "part_final_23"), "dif_final") |>
+  mutate(etiqueta = etiqueta(variable))
+q_part_vot <- resum_quintils(base, XS_VOT, "dif_final_rel") |>
+  mutate(etiqueta = etiqueta(variable))
+q_part_sd <- resum_quintils(base, setdiff(XS_SD, "log_poblacio_mun"), "dif_final_rel") |>
+  mutate(etiqueta = etiqueta(variable))
+q_part_mida <- resum_per_grup(base, "mida_mun", "dif_final_rel")
+
+xs_model <- c(XS_VOT[XS_VOT != "pct_fam_psoe_23"], setdiff(XS_SD, "renda_neta_persona"), "log_renda")
+MODELS <- c(
+  tr("Sense controlar la participació 2023", "Sin controlar la participación 2023"),
+  tr("Controlant la participació 2023", "Controlando la participación 2023")
+)
+coef_part <- bind_rows(
+  coeficients_estandard(base, "dif_final", xs_model) |> mutate(model = MODELS[1]),
+  coeficients_estandard(base, "dif_final", c(xs_model, "part_final_23")) |>
+    mutate(model = MODELS[2])
+) |>
+  mutate(etiqueta = etiqueta(x), model = factor(model, levels = MODELS))
+r_conv <- cor_part$r[cor_part$variable == "part_final_23"]
+
+# Resultats --------------------------------------------------------------------
+cor_fam <- matriu_correlacions(base, c(XS_VOT, XS_SD, "dif_final"), YS_FAM) |>
+  mutate(etiqueta_x = etiqueta(x), familia = sub("^dif_fam_", "", y))
+
+per_quintil_fam <- function(var) {
+  purrr::map(FAMS, \(f) {
+    resum_quintils(base, var, paste0("dif_fam_", f, "_rel")) |>
+      mutate(familia = f)
+  }) |> purrr::list_rbind()
+}
+q_fam_renda <- per_quintil_fam("renda_neta_persona")
+q_fam_part <- per_quintil_fam("dif_final")
+q_fam_mida <- purrr::map(FAMS, \(f) {
+  resum_per_grup(base, "mida_mun", paste0("dif_fam_", f, "_rel")) |>
+    mutate(familia = f)
+}) |> purrr::list_rbind()
+
+# Sigles de cada família presents a l'àmbit (per a l'annex)
+taula_families <- function(col_nota) {
+  sigles <- read_processed("vots_candidatura_seccio_2023_2026") |>
+    filter(codi_seccio %in% seccions$codi_seccio) |>
+    distinct(any, codi_agrupacio, sigles)
+  read_families() |>
+    filter(familia %in% FAMS) |>
+    inner_join(sigles, by = c("any", "codi_agrupacio")) |>
+    summarise(
+      `2023` = paste(sort(unique(sigles[any == 2023])), collapse = ", "),
+      `2026` = paste(sort(unique(sigles[any == 2026])), collapse = ", "),
+      nota = paste(unique(.data[[col_nota]][!is.na(.data[[col_nota]])]), collapse = "; "),
+      .by = familia
+    ) |>
+    mutate(familia = factor(familia, levels = FAMS)) |>
+    arrange(familia) |>
+    mutate(familia = nom_fam(as.character(familia)))
+}
+
+# Text generat a partir de les dades ---------------------------------------------
+mes_menys <- function(r) {
+  if (r >= 0) tr("més", "más") else tr("menys", "menos")
+}
+fr <- function(r) paste0("r = ", fmt_num(r, 2))
+# Primera lletra en minúscula (respecta sigles com PP o PSOE)
+minuscula <- function(x) sub("^(.)", "\\L\\1", x, perl = TRUE)
+
+# Correlacions més fortes (en valor absolut) d'una taula `cc`
+top_cor <- function(cc, n = 3) cc |> arrange(desc(abs(r))) |> head(n)
+
+# Frase: "on hi havia més X, la participació ha pujat més/menys (r = ...)"
+frase_part <- function(etq, r) {
+  tr(
+    paste0("on hi havia més **", minuscula(etq), "**, ha pujat ", mes_menys(r), " (", fr(r), ")"),
+    paste0("donde había más **", minuscula(etq), "**, ha subido ", mes_menys(r), " (", fr(r), ")")
+  )
+}
+
+# Descripció del canvi d'una família: on creix més i on menys. Només es citen
+# correlacions de |r| >= 0,1. La correlació amb el propi vot de 2023 es comenta
+# a part (és sobretot regressió a la mitjana).
+descriu_fam <- function(f, llindar = 0.1) {
+  propi <- paste0("pct_fam_", f, "_23")
+  cc <- cor_fam |> filter(familia == f, x != "dif_final", x != propi)
+  pos <- cc |> filter(r >= llindar) |> arrange(desc(r)) |> head(2)
+  neg <- cc |> filter(r <= -llindar) |> arrange(r) |> head(2)
+  r_mob <- cor_fam$r[cor_fam$familia == f & cor_fam$x == "dif_final"]
+  r_propi <- cor_fam$r[cor_fam$familia == f & cor_fam$x == propi]
+  dif <- totals[[paste0("dif_", f)]]
+  enum <- function(d) paste0(llista(minuscula(d$etiqueta_x)), " (", llista(fmt_num(d$r, 2)), ")")
+  frases <- c(
+    if (nrow(pos) > 0) {
+      tr(paste0("ha anat millor on hi havia més ", enum(pos)),
+         paste0("le ha ido mejor donde había más ", enum(pos)))
+    },
+    if (nrow(neg) > 0) {
+      tr(paste0("pitjor on hi havia més ", enum(neg)),
+         paste0("peor donde había más ", enum(neg)))
+    }
+  )
+  cos <- if (length(frases) > 0) {
+    paste0(llista(frases), ".")
+  } else {
+    tr("cap variable no hi té una correlació de 0,1 o més.",
+       "ninguna variable tiene una correlación de 0,1 o más.")
+  }
+  extra <- if (length(r_propi) == 1 && r_propi <= -llindar) {
+    tr(paste0(" Com és habitual, ha anat pitjor on era més fort el 2023 (", fr(r_propi), ")."),
+       paste0(" Como es habitual, le ha ido peor donde era más fuerte en 2023 (", fr(r_propi), ")."))
+  } else {
+    ""
+  }
+  paste0(
+    "**", nom_fam(f), "** (", fmt_pp(dif), "): ", cos, extra, " ",
+    tr("Correlació amb la pujada de la participació: ",
+       "Correlación con la subida de la participación: "), fr(r_mob), "."
+  )
+}
+
+# Partits que més es beneficien (i menys) de la mobilització
+cor_mob <- cor_fam |> filter(x == "dif_final") |> arrange(desc(r))
+
+# Gràfics ------------------------------------------------------------------------
+dir_png <- here::here("outputs", "figures", paste0("resultats_2026_", AMBIT, "_", LANG))
+font_png <- tr(
+  "Font: Ministeri de l'Interior (resultats per mesa 2023 i 2026, sense CERA); INE. Elaboració pròpia.",
+  "Fuente: Ministerio del Interior (resultados por mesa 2023 y 2026, sin CERA); INE. Elaboración propia."
+)
+desa <- function(p, nom, titol, ...) {
+  desa_png(p, nom, titol, font = font_png, dir = dir_png, ...)
+}
+
+etq_q <- c(tr("Q1\nmenys", "Q1\nmenos"), "Q2", "Q3", "Q4", tr("Q5\nmés", "Q5\nmás"))
+lab_rel <- tr("pp respecte de la província", "pp respecto de la provincia")
+
+fig_part_prov <- function() {
+  d <- per_prov |>
+    mutate(provincia = forcats::fct_reorder(provincia, dif_part)) |>
+    pivot_longer(c(part_23, part_26), names_to = "any", values_to = "part") |>
+    mutate(any = recode(any, part_23 = "2023", part_26 = "2026"))
+  ggplot(d, aes(part, provincia)) +
+    geom_line(aes(group = provincia), colour = PAL$grid, linewidth = 1.2) +
+    geom_point(aes(colour = any), size = 2.6) +
+    geom_text(
+      data = distinct(d, provincia, dif_part, part = max(d$part) + 1.5),
+      aes(label = fmt_pp(dif_part)), hjust = 0, size = 3, colour = PAL$text2
+    ) +
+    scale_colour_manual(values = c(`2023` = PAL$base, `2026` = PAL$serie1), name = NULL) +
+    scale_x_continuous(
+      labels = \(x) paste0(x, " %"),
+      expand = expansion(mult = c(0.02, 0.15))
+    ) +
+    labs(x = tr("Participació", "Participación"), y = NULL) +
+    theme_informe()
+}
+
+fig_cor_part <- function() {
+  d <- cor_part |>
+    mutate(
+      tipus = case_when(
+        variable %in% XS_VOT ~ tr("Vot 2023", "Voto 2023"),
+        variable == "part_final_23" ~ tr("Participació 2023", "Participación 2023"),
+        TRUE ~ tr("Sociodemografia", "Sociodemografía")
+      ),
+      etiqueta = forcats::fct_reorder(etiqueta, r)
+    )
+  ggplot(d, aes(r, etiqueta, colour = tipus)) +
+    geom_vline(xintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_linerange(aes(xmin = conf.low, xmax = conf.high), linewidth = 0.8) +
+    geom_point(size = 2.8) +
+    geom_text(aes(label = fmt_num(r, 2), x = ifelse(r >= 0, conf.high, conf.low),
+                  hjust = ifelse(r >= 0, -0.3, 1.3)),
+              size = 3.2, colour = PAL$text2, show.legend = FALSE) +
+    scale_colour_manual(values = stats::setNames(
+      c(PAL$serie1, PAL$serie2, PAL$base),
+      c(tr("Vot 2023", "Voto 2023"), tr("Sociodemografia", "Sociodemografía"),
+        tr("Participació 2023", "Participación 2023"))
+    ), name = NULL) +
+    scale_x_continuous(expand = expansion(mult = 0.2)) +
+    labs(x = tr("Correlació (r) amb el canvi de participació, dins de cada província",
+                "Correlación (r) con el cambio de participación, dentro de cada provincia"),
+         y = NULL) +
+    theme_informe()
+}
+
+fig_quintils <- function(q, ncol = 3) {
+  ggplot(q, aes(quintil, mitjana)) +
+    geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_line(colour = PAL$serie1, linewidth = 0.8) +
+    geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                    colour = PAL$serie1, size = 0.35, linewidth = 0.6) +
+    facet_wrap(~etiqueta, ncol = ncol) +
+    scale_x_continuous(breaks = 1:5, labels = etq_q) +
+    labs(x = NULL, y = lab_rel) +
+    theme_informe()
+}
+
+fig_mida <- function(q) {
+  ggplot(q, aes(categoria, mitjana, group = 1)) +
+    geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_line(colour = PAL$serie1, linewidth = 0.8) +
+    geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                    colour = PAL$serie1, size = 0.4, linewidth = 0.6) +
+    scale_x_discrete(labels = \(x) gsub("-", "-\n", x)) +
+    labs(x = tr("Habitants del municipi", "Habitantes del municipio"), y = lab_rel) +
+    theme_informe()
+}
+
+fig_coef <- function() {
+  d <- coef_part |>
+    filter(x != "part_final_23") |>
+    mutate(etiqueta = forcats::fct_reorder(etiqueta, estimate))
+  ggplot(d, aes(estimate, etiqueta, colour = model)) +
+    geom_vline(xintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_linerange(aes(xmin = conf.low, xmax = conf.high), linewidth = 0.8,
+                   position = position_dodge(width = 0.5)) +
+    geom_point(size = 2.6, position = position_dodge(width = 0.5)) +
+    scale_colour_manual(values = stats::setNames(c(PAL$base, PAL$serie1), MODELS),
+                        name = NULL) +
+    labs(x = tr("Canvi de participació (pp) per cada desviació típica més",
+                "Cambio de participación (pp) por cada desviación típica más"),
+         y = NULL) +
+    theme_informe()
+}
+
+fig_resultats <- function() {
+  d <- tibble(
+    familia = FAMS,
+    p23 = unlist(totals[paste0("pct_", FAMS, "_23")]),
+    p26 = unlist(totals[paste0("pct_", FAMS, "_26")])
+  ) |>
+    mutate(nom = forcats::fct_reorder(nom_fam(familia), p26), dif = p26 - p23)
+  ggplot(d, aes(y = nom)) +
+    geom_segment(aes(x = p23, xend = p26, yend = nom), colour = PAL$grid, linewidth = 1.5) +
+    geom_point(aes(x = p23), colour = PAL$base, size = 3) +
+    geom_point(aes(x = p26, colour = familia), size = 3.6) +
+    geom_text(aes(x = pmax(p23, p26), label = fmt_pp(dif)), hjust = -0.4,
+              size = 3.3, colour = PAL$text2) +
+    scale_colour_manual(values = color_fam, guide = "none") +
+    scale_x_continuous(labels = \(x) paste0(x, " %"),
+                       expand = expansion(mult = c(0.02, 0.15))) +
+    labs(x = tr("% sobre vots vàlids (gris: 2023; color: 2026)",
+                "% sobre votos válidos (gris: 2023; color: 2026)"), y = NULL) +
+    theme_informe()
+}
+
+fig_heat_prov <- function() {
+  d <- per_prov |>
+    select(provincia, all_of(paste0("dif_", FAMS))) |>
+    pivot_longer(-provincia, names_to = "familia", values_to = "dif") |>
+    mutate(
+      familia = factor(nom_fam(sub("^dif_", "", familia)), levels = nom_fam(FAMS)),
+      provincia = forcats::fct_rev(factor(provincia))
+    )
+  # Saturada al percentil 95 perquè un valor extrem (p. ex. Ceuta o Melilla)
+  # no apagui la resta; els valors exactes són a les etiquetes
+  lim <- ceiling(stats::quantile(abs(d$dif), 0.95, na.rm = TRUE))
+  ggplot(d, aes(familia, provincia, fill = dif)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = fmt_num(dif, 1)), size = 2.8, colour = PAL$text) +
+    scale_fill_dif(limit = lim, name = "pp") +
+    scale_x_discrete(position = "top") +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank())
+}
+
+fig_heat_cor <- function() {
+  d <- cor_fam |>
+    mutate(
+      familia = factor(nom_fam(familia), levels = rev(nom_fam(FAMS))),
+      etiqueta_x = factor(etiqueta_x, levels = unique(etiqueta(c(XS_VOT, XS_SD, "dif_final"))))
+    )
+  ggplot(d, aes(etiqueta_x, familia, fill = r)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = fmt_num(r, 2)), size = 3, colour = PAL$text) +
+    scale_fill_dif(limit = 0.5, name = "r") +
+    scale_x_discrete(position = "top", labels = \(x) stringr::str_wrap(x, 9)) +
+    labs(x = NULL, y = NULL) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank())
+}
+
+fig_fam_quintil <- function(q, xlab) {
+  q <- mutate(q, nom = factor(nom_fam(familia), levels = nom_fam(FAMS)))
+  ggplot(q, aes(quintil, mitjana, colour = familia)) +
+    geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_line(linewidth = 0.8) +
+    geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
+                    size = 0.3, linewidth = 0.6) +
+    facet_wrap(~nom, nrow = 1, labeller = label_wrap_gen(14)) +
+    scale_colour_manual(values = color_fam, guide = "none") +
+    scale_x_continuous(breaks = 1:5, labels = paste0("Q", 1:5)) +
+    labs(x = xlab, y = lab_rel) +
+    theme_informe() +
+    theme(panel.spacing.x = unit(1.2, "lines"))
+}
+
+fig_fam_mida <- function() {
+  q <- mutate(q_fam_mida, nom = factor(nom_fam(familia), levels = nom_fam(FAMS)))
+  ggplot(q, aes(as.integer(categoria), mitjana, colour = familia)) +
+    geom_hline(yintercept = 0, colour = PAL$text2, linewidth = 0.3) +
+    geom_line(linewidth = 0.8) +
+    geom_point(size = 1.6) +
+    facet_wrap(~nom, nrow = 1, labeller = label_wrap_gen(14)) +
+    scale_colour_manual(values = color_fam, guide = "none") +
+    scale_x_continuous(
+      breaks = c(1, 4, 7), labels = c("<1k", "20-50k", "500k+"),
+      expand = expansion(mult = 0.08)
+    ) +
+    labs(x = tr("Habitants del municipi", "Habitantes del municipio"), y = lab_rel) +
+    theme_informe() +
+    theme(panel.spacing.x = unit(1.2, "lines"))
+}
+```

@@ -6,6 +6,9 @@ paths <- list(
   raw_2026_avanc = here::here(
     "data", "raw", "2026_generals", "avanc_participacio"
   ),
+  raw_2026_resultats = here::here(
+    "data", "raw", "2026_generals", "resultats_mesa"
+  ),
   raw_sociodem = here::here("data", "raw", "sociodem"),
   reference = here::here("data", "reference"),
   processed = here::here("data", "processed")
