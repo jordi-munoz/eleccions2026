@@ -1,0 +1,453 @@
+---
+title: "Transferències de vot a les eleccions generals de 2026"
+subtitle: "Estimacions per inferència ecològica (lphom i tslphom), amb i sense informació a priori de l'enquesta preelectoral del CIS"
+date: today
+date-format: "D/M/YYYY"
+lang: ca
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 5.5
+    fig-dpi: 150
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(dplyr)
+library(ggplot2)
+source(here::here("R", "utils.R"))
+load_project_functions()
+
+res <- read_processed("transferencies")$resultat
+gen <- Filter(\(r) r$comparacio == "g23_g26", res)
+aut <- Filter(\(r) r$comparacio == "aut_g26", res)
+cis <- cis_amb_meitats(here::here("data", "raw", "cis_pre", "3584.sav"))
+etiq <- read_reference("etiquetes_families.csv")
+Z <- 1.96 # interval del 95 %
+llista <- function(x) {
+  if (length(x) <= 1) return(x)
+  paste0(paste(x[-length(x)], collapse = ", "), " i ", x[length(x)])
+}
+
+METODES <- c(lphom = "lphom", tslphom = "tslphom", tslphom_prior = "tslphom + CIS")
+TERRITORIS <- list(
+  espanya = list(nom = "Espanya", provs = NULL, col = "ca", agrupa = TRUE),
+  catalunya = list(nom = "Catalunya", provs = c("08", "17", "25", "43"), col = "ca_catalunya",
+                   aut = "Parlament 2024"),
+  pais_valencia = list(nom = "País Valencià", provs = c("03", "12", "46"), col = "ca_pais_valencia",
+                       aut = "Corts 2023"),
+  illes_balears = list(nom = "Illes Balears", provs = "07", col = "ca_illes_balears",
+                       aut = "Parlament 2023"),
+  euskadi = list(nom = "País Basc", provs = c("01", "20", "48"), col = "ca_euskadi",
+                 aut = "Parlament Basc 2024"),
+  navarra = list(nom = "Navarra", provs = "31", col = "ca_navarra", aut = "Parlament de Navarra 2023")
+)
+FIXES <- c(
+  otros = "Altres, blanc i nul", abst = "Abstenció", nacionalistes = "Nacionalistes i regionalistes",
+  nous = "Nous votants (18 anys)", NET_ENTRIES = "Altres altes al cens (net)",
+  NET_EXITS = "Baixes del cens (net)"
+)
+# Noms en català; al País Basc i a Navarra, els de les federacions del PSOE i UPN + PP
+NOMS_PROPIS <- list(
+  ca_euskadi = c(psoe = "PSE-EE (PSOE)"),
+  ca_navarra = c(psoe = "PSN-PSOE", pp = "UPN + PP")
+)
+nom_cat <- function(x, col = "ca") {
+  noms <- stats::setNames(etiq[[if (col %in% names(etiq)) col else "ca"]], etiq$familia)
+  noms[names(NOMS_PROPIS[[col]])] <- NOMS_PROPIS[[col]]
+  ifelse(x %in% names(FIXES), FIXES[x], noms[x])
+}
+
+# Matrius d'un territori ------------------------------------------------------------
+resultats_territori <- function(llista, t) {
+  if (is.null(t$provs)) llista else Filter(\(r) r$codi_prov %in% t$provs, llista)
+}
+recodifica <- function(t) if (isTRUE(t$agrupa)) agrupa_territorials else identity
+matriu <- function(llista, t, metode, element = "vots") {
+  rs <- resultats_territori(llista, t)
+  ms <- lapply(rs, \(r) if (element == "vots") r$vots[[metode]] else r[[element]])
+  suma_matrius(ms, recodifica(t))
+}
+# Error estàndard (punts) de cada cel·la, a partir de les estimacions en meitats
+error_territori <- function(llista, t, metode, per = "fila") {
+  rs <- resultats_territori(llista, t)
+  reps <- seq_along(rs[[1]]$meitats)
+  meitats <- lapply(reps, \(r) lapply(1:2, \(h) {
+    suma_matrius(lapply(rs, \(x) x$meitats[[r]][[h]][[metode]]), recodifica(t))
+  }))
+  error_estandard(meitats, matriu(llista, t, metode), per)
+}
+# Taula de control del CIS (meitat B) sumada al territori
+dist_cis_territori <- function(t) {
+  rs <- resultats_territori(gen, t)
+  taula <- suma_matrius(lapply(rs, \(r) r$cis_b$taula), recodifica(t))
+  n <- unlist(lapply(rs, \(r) r$cis_b$n))
+  n <- tapply(n, recodifica(t)(names(n)), sum)
+  distribucio_taula(list(taula = taula, n = as.vector(n[rownames(taula)])))
+}
+
+# Indicadors de validació d'un territori (ponderats pel cens de cada província)
+METODES_CV <- c(METODES, lphom_sense_clusters = "lphom sense clústers")
+validacio <- function(t) {
+  rs <- resultats_territori(gen, t)
+  w <- vapply(rs, `[[`, numeric(1), "cens")
+  cv <- Reduce(`+`, Map(\(r, wi) r$cv[names(METODES_CV)] * wi, rs, w)) / sum(w)
+  hete <- Reduce(`+`, Map(\(r, wi) r$HETe[names(METODES)] * wi, rs, w)) / sum(w)
+  dist_b <- dist_cis_territori(t)
+  dist <- c(
+    lphom = distancia_cis(matriu(gen, t, "lphom"), dist_b),
+    tslphom = distancia_cis(matriu(gen, t, "tslphom"), dist_b),
+    tslphom_prior = distancia_cis(matriu(gen, t, "vots_prior_a", "vots_prior_a"), dist_b)
+  )
+  indicadors <- vapply(names(METODES), \(m) {
+    v <- matriu(gen, t, m)
+    se <- error_territori(gen, t, m)
+    files <- setdiff(rownames(v), "NET_ENTRIES")
+    cols <- setdiff(colnames(v), "NET_EXITS")
+    p <- percentatges_fila(v)[files, cols]
+    c(zeros = 100 * mean(p < 0.5), soroll = 100 * mean(p >= 0.5 & p < Z * se[files, cols]),
+      se = mean(se[files, cols]))
+  }, numeric(3))
+  tibble(
+    territori = t$nom, clau = names(METODES_CV), metode = unname(METODES_CV),
+    cv = cv[names(METODES_CV)], hete = c(hete, NA), dist_cis = c(dist, NA),
+    zeros = c(indicadors["zeros", ], NA), soroll = c(indicadors["soroll", ], NA),
+    se = c(indicadors["se", ], NA)
+  )
+}
+valid <- purrr::map(TERRITORIS, validacio) |> purrr::list_rbind()
+
+# Text: destinació del vot de cada grup d'origen
+descriu_files <- function(m, se, col, any_origen = "2023") {
+  p <- percentatges_fila(m)
+  purrr::map_chr(setdiff(rownames(p), "NET_ENTRIES"), \(j) {
+    fila <- p[j, setdiff(colnames(p), "NET_EXITS")]
+    queda <- if (j %in% names(fila)) fila[[j]] else NA
+    altres <- sort(fila[names(fila) != j], decreasing = TRUE)[1:2]
+    altres <- altres[altres >= 1]
+    marca <- ifelse(altres < Z * se[j, names(altres)], "*", "")
+    llista_altres <- paste0(tolower_si(nom_cat(names(altres), col)), " (", fmt_num(altres, 0), " %", marca, ")")
+    resta <- if (length(altres) == 0) {
+      "pràcticament no hi ha transferències cap a altres opcions"
+    } else if (length(altres) == 1) {
+      paste("la principal destinació de la resta és", llista_altres)
+    } else {
+      paste("les principals destinacions de la resta són", paste(llista_altres, collapse = " i "))
+    }
+    marge <- if (j %in% colnames(se)) paste0(" (± ", fmt_num(Z * se[j, j], 1), ")") else ""
+    inici <- if (j == "abst") {
+      paste0("dels qui es van abstenir, el ", fmt_num(queda, 0), " %", marge, " tampoc no ha votat")
+    } else if (j == "otros") {
+      paste0("dels vots a altres partits, en blanc i nuls, el ", fmt_num(queda, 0), " %", marge, " es manté en aquest grup")
+    } else if (j == "nous") {
+      paste0("dels qui han fet 18 anys, el ", fmt_num(fila[["abst"]], 0), " % no ha votat")
+    } else if (!is.na(queda)) {
+      paste0("el ", fmt_num(queda, 0), " %", marge, " ha tornat a votar el mateix partit")
+    } else {
+      "no es presenta el 2026"
+    }
+    paste0("**", nom_cat(j, col), if (j != "nous") paste0(" ", any_origen), "**: ", inici, "; ", resta, ".")
+  })
+}
+# Text: d'on ve el vot de cada opció de 2026
+# Noms d'origen dins d'una frase ("ve sobretot de l'abstenció")
+nom_origen_frase <- function(x, col) {
+  ifelse(x == "abst", "l'abstenció",
+    ifelse(x == "nous", "nous votants",
+      ifelse(x == "NET_ENTRIES", "altres altes al cens",
+        ifelse(x == "otros", "altres partits, blanc i nul", tolower_si(nom_cat(x, col))))))
+}
+descriu_columnes <- function(m, se, col, quan = "el 2023") {
+  m <- m[, setdiff(colnames(m), "NET_EXITS"), drop = FALSE]
+  p <- percentatges_columna(m)
+  purrr::map_chr(colnames(p), \(k) {
+    columna <- p[, k]
+    propi <- if (k %in% names(columna)) columna[[k]] else NA
+    altres <- sort(columna[names(columna) != k], decreasing = TRUE)[1:3]
+    altres <- altres[altres >= 1]
+    marca <- ifelse(altres < Z * se[names(altres), k], "*", "")
+    llista_altres <- paste0(nom_origen_frase(names(altres), col), " (", fmt_num(altres, 0), " %", marca, ")")
+    inici <- if (k == "abst") {
+      paste0("el ", fmt_num(propi, 0), " % ja s'havia abstingut ", quan)
+    } else if (k == "otros") {
+      paste0("el ", fmt_num(propi, 0), " % ja havia votat altres partits, en blanc o nul ", quan)
+    } else if (!is.na(propi)) {
+      paste0("el ", fmt_num(propi, 0), " % ja l'havia votat ", quan)
+    } else {
+      paste("no es presentava", quan)
+    }
+    resta <- if (is.na(propi)) "; el seu vot ve sobretot de " else "; la resta ve sobretot de "
+    paste0("**", nom_cat(k, col), " 2026**: ", inici,
+           if (length(altres) > 0) paste0(resta, llista(llista_altres)) else "", ".")
+  })
+}
+tolower_si <- function(x) ifelse(x %in% FIXES[c("otros", "abst", "nacionalistes")], tolower(x), x)
+
+# Gràfics -----------------------------------------------------------------------------
+fig_matriu <- function(m, se, col, titol_origen, titol_desti, per = "fila") {
+  if (per == "columna") {
+    # Origen del vot de cada opció de 2026 (sense la columna de baixes)
+    m <- m[, setdiff(colnames(m), "NET_EXITS"), drop = FALSE]
+    se <- se[, colnames(m), drop = FALSE]
+    p <- percentatges_columna(m)
+  } else {
+    p <- percentatges_fila(m)
+  }
+  etq_files <- if (per == "fila") {
+    paste0(nom_cat(rev(rownames(p)), col), " (", fmt_num(rowSums(m)[rev(rownames(p))] / 1000, 0), "k)")
+  } else {
+    nom_cat(rev(rownames(p)), col)
+  }
+  etq_cols <- if (per == "columna") {
+    paste0(nom_cat(colnames(p), col), " (", fmt_num(colSums(m) / 1000, 0), "k)")
+  } else {
+    nom_cat(colnames(p), col)
+  }
+  d <- as.data.frame(as.table(p), stringsAsFactors = FALSE) |>
+    setNames(c("origen", "desti", "pct")) |>
+    mutate(
+      soroll = pct < Z * se[cbind(origen, desti)],
+      etiqueta = ifelse(pct >= 0.5, paste0(fmt_num(pct, 0), ifelse(soroll, "*", "")), ""),
+      origen = factor(origen, levels = rev(rownames(p)), labels = etq_files),
+      desti = factor(desti, levels = colnames(p), labels = etq_cols)
+    )
+  ggplot(d, aes(desti, origen, fill = pct)) +
+    geom_tile(colour = "white", linewidth = 0.6) +
+    geom_text(aes(label = etiqueta, colour = pct > 55), size = 2.8, show.legend = FALSE) +
+    scale_fill_gradient(low = "#f3f6fb", high = PAL$div_pos, limits = c(0, 100), name = "% fila") +
+    scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = PAL$text)) +
+    scale_x_discrete(position = "top", labels = \(x) stringr::str_wrap(x, 11)) +
+    labs(x = titol_desti, y = titol_origen) +
+    theme_informe(base_size = 10) +
+    theme(panel.grid = element_blank(), legend.position = "none")
+}
+dir_png <- here::here("outputs", "figures", "transferencies_2026")
+font_png <- paste0(
+  "Font: Ministeri de l'Interior (generals 2023 i 2026); governs autonòmics (autonòmiques); ",
+  "INE (cens de població); CIS, estudi 3584. Estimació amb lphom. * dins del soroll. Elaboració pròpia."
+)
+
+# Pestanyes amb un gràfic cadascuna (cada gràfic, en un fragment fill)
+pestanyes_grafics <- function(titols, grafics, alt, ample = 9) {
+  entorn <- new.env()
+  entorn$grafics <- grafics
+  trossos <- purrr::map_chr(seq_along(grafics), \(k) {
+    knitr::knit_child(text = c(
+      paste0("#### ", titols[[k]]), "",
+      sprintf("```{r, echo=FALSE, fig.height=%s, fig.width=%s}", alt, ample),
+      sprintf("grafics[[%d]]", k), "```", ""
+    ), envir = entorn, quiet = TRUE)
+  })
+  cat(trossos, sep = "\n")
+}
+
+# Taula de fidelitat (% que torna a votar el mateix partit ± marge del 95 %)
+taula_fidelitat <- function(llista, t, metodes) {
+  ms <- lapply(metodes, \(m) percentatges_fila(matriu(llista, t, m)))
+  ses <- lapply(metodes, \(m) error_territori(llista, t, m))
+  files <- setdiff(intersect(rownames(ms[[1]]), colnames(ms[[1]])), "otros")
+  out <- tibble(Origen = nom_cat(files, t$col))
+  for (k in seq_along(metodes)) {
+    out[[METODES[[metodes[k]]]]] <- paste0(
+      fmt_num(diag(ms[[k]][files, files, drop = FALSE]), 1), " ± ",
+      fmt_num(Z * diag(ses[[k]][files, files, drop = FALSE]), 1)
+    )
+  }
+  out
+}
+
+# Apartat complet d'un territori
+apartat <- function(clau) {
+  t <- TERRITORIS[[clau]]
+  num <- match(clau, names(TERRITORIS)) + 2
+  fitxer <- tempfile(fileext = ".qmd")
+  writeLines(c(
+    sprintf("## %d. %s", num, t$nom), "",
+    "### Generals 2023 → generals 2026", "",
+    "```{r}", "#| results: asis",
+    sprintf("t <- TERRITORIS[['%s']]", clau),
+    "ms <- lapply(names(METODES), \\(m) matriu(gen, t, m))",
+    "ses <- lapply(names(METODES), \\(m) error_territori(gen, t, m))",
+    "alt <- 1.2 + 0.36 * nrow(ms[[1]])",
+    "gs <- purrr::imap(ms, \\(m, k) desa_png(fig_matriu(m, ses[[k]], t$col, 'Vot 2023', 'Vot 2026'),",
+    sprintf("  paste0('%s_g23_g26_', names(METODES)[k]), paste('%s: generals 2023 → 2026,', METODES[[k]]),", clau, t$nom),
+    "  font = font_png, dir = dir_png, height = alt + 0.8, width = 9.5))",
+    "cat('#### On va el vot de cada opció\\n\\n')",
+    "cat('::: {.panel-tabset}\\n\\n')",
+    "pestanyes_grafics(unname(METODES), gs, alt = alt)",
+    "cat(':::\\n\\n')",
+    "cat('*Percentatge del vot de cada opció de 2023 (files) que va a cada opció de 2026 (columnes). Entre parèntesis, electors de 2023 (milers) a les seccions analitzades. Asterisc: transferència dins del soroll (l\\'interval del 95 % inclou el zero).*\\n\\n')",
+    "cat('**Fidelitat de vot segons el mètode** (% que torna a votar el mateix partit ± marge del 95 %):\\n\\n')",
+    "print(knitr::kable(taula_fidelitat(gen, t, names(METODES)), align = 'lrrr'))",
+    "cat('\\n\\n**Amb tslphom + CIS** (marge del 95 % entre parèntesis; * dins del soroll):\\n\\n')",
+    "cat(paste0('- ', descriu_files(ms[[3]], ses[[3]], t$col)), sep = '\\n')",
+    "sesc <- lapply(names(METODES), \\(m) error_territori(gen, t, m, 'columna'))",
+    "gc <- purrr::imap(ms, \\(m, k) desa_png(fig_matriu(m, sesc[[k]], t$col, 'Vot 2023', 'Vot 2026', 'columna'),",
+    sprintf("  paste0('%s_g23_g26_origen_', names(METODES)[k]), paste('%s: origen del vot de 2026,', METODES[[k]]),", clau, t$nom),
+    "  font = font_png, dir = dir_png, height = alt + 0.8, width = 9.5))",
+    "cat('\\n\\n#### D\\'on ve el vot de cada partit\\n\\n')",
+    "cat('::: {.panel-tabset}\\n\\n')",
+    "pestanyes_grafics(unname(METODES), gc, alt = alt)",
+    "cat(':::\\n\\n')",
+    "cat('*Percentatge del vot de cada opció de 2026 (columnes) que ve de cada opció de 2023 (files). Entre parèntesis, vots de 2026 (milers). Asterisc: dins del soroll.*\\n\\n')",
+    "cat('**Amb tslphom + CIS:**\\n\\n')",
+    "cat(paste0('- ', descriu_columnes(ms[[3]], sesc[[3]], t$col)), sep = '\\n')",
+    "```", "",
+    if (!is.null(t$aut)) c(
+      sprintf("### %s → generals 2026", t$aut), "",
+      "```{r}", "#| results: asis",
+      "ma <- lapply(c('lphom', 'tslphom'), \\(m) matriu(aut, t, m))",
+      "sea <- lapply(c('lphom', 'tslphom'), \\(m) error_territori(aut, t, m))",
+      "alt <- 1.2 + 0.36 * nrow(ma[[1]])",
+      "ga <- purrr::imap(ma, \\(m, k) desa_png(fig_matriu(m, sea[[k]], t$col, paste('Vot', t$aut), 'Vot 2026'),",
+      sprintf("  paste0('%s_aut_g26_', c('lphom', 'tslphom')[k]), paste('%s:', t$aut, '→ generals 2026'),", clau, t$nom),
+      "  font = font_png, dir = dir_png, height = alt + 0.8, width = 9.5))",
+      "cat('#### On va el vot de cada opció\\n\\n')",
+      "cat('::: {.panel-tabset}\\n\\n')",
+      "pestanyes_grafics(c('lphom', 'tslphom'), ga, alt = alt)",
+      "cat(':::\\n\\n')",
+      "cat('*Percentatge del vot de cada opció de les autonòmiques (files) que va a cada opció de les generals de 2026 (columnes). Asterisc: dins del soroll. L\\'enquesta del CIS no pregunta pel vot a les autonòmiques: no hi ha versió amb a priori.*\\n\\n')",
+      "cat('**Amb tslphom:**\\n\\n')",
+      "cat(paste0('- ', descriu_files(ma[[2]], sea[[2]], t$col, t$aut)), sep = '\\n')",
+      "seac <- lapply(c('lphom', 'tslphom'), \\(m) error_territori(aut, t, m, 'columna'))",
+      "gac <- purrr::imap(ma, \\(m, k) desa_png(fig_matriu(m, seac[[k]], t$col, paste('Vot', t$aut), 'Vot 2026', 'columna'),",
+      sprintf("  paste0('%s_aut_g26_origen_', c('lphom', 'tslphom')[k]), paste('%s: origen del vot de 2026 (', t$aut, ')'),", clau, t$nom),
+      "  font = font_png, dir = dir_png, height = alt + 0.8, width = 9.5))",
+      "cat('\\n\\n#### D\\'on ve el vot de cada partit\\n\\n')",
+      "cat('::: {.panel-tabset}\\n\\n')",
+      "pestanyes_grafics(c('lphom', 'tslphom'), gac, alt = alt)",
+      "cat(':::\\n\\n')",
+      "cat('*Percentatge del vot de cada opció de 2026 (columnes) que ve de cada opció de les autonòmiques (files). Asterisc: dins del soroll.*\\n\\n')",
+      "cat('**Amb tslphom:**\\n\\n')",
+      "cat(paste0('- ', descriu_columnes(ma[[2]], seac[[2]], t$col, paste0('a les autonòmiques (', t$aut, ')'))), sep = '\\n')",
+      "```", ""
+    )
+  ), fitxer)
+  cat(knitr::knit_child(fitxer, envir = environment(), quiet = TRUE), sep = "\n")
+}
+
+# Xifres per al text
+ve <- filter(valid, territori == "Espanya")
+vm <- function(clau, v) ve[[v]][ve$clau == clau]
+n_prov <- length(gen)
+n_seccions <- sum(vapply(gen, `[[`, numeric(1), "n_seccions"))
+n_clusters <- sum(vapply(gen, `[[`, numeric(1), "n_clusters"))
+m_esp <- matriu(gen, TERRITORIS$espanya, "tslphom_prior")
+se_esp <- error_territori(gen, TERRITORIS$espanya, "tslphom_prior")
+fid <- function(f) percentatges_fila(m_esp)[f, f]
+mfid <- function(f) fmt_num(Z * se_esp[f, f], 1)
+nous_sense <- percentatges_fila(matriu(gen, TERRITORIS$espanya, "tslphom"))["nous", "abst"]
+p_nous <- percentatges_fila(m_esp)["nous", ]
+n_nous <- sum(m_esp["nous", ])
+```
+
+::: {.callout-important appearance="simple"}
+**Esborrany per revisar.** Aquest informe no és a la pàgina web.
+:::
+
+## Resum
+
+- **Què s'estima.** Com s'han mogut els electors entre les generals de 2023 i les de 2026 (i entre les últimes autonòmiques i les generals de 2026 a Catalunya, el País Valencià, les Illes Balears, el País Basc i Navarra), a partir dels resultats de `r fmt_num(n_seccions, 0)` seccions censals de les `r n_prov` províncies, agrupades en `r n_clusters` clústers de perfil electoral semblant.
+- **Fidelitat a Espanya (tslphom + CIS, marge del 95 %).** Ha tornat a votar el mateix partit el `r fmt_num(fid("pp"), 0)` % (± `r mfid("pp")`) dels votants del PP de 2023, el `r fmt_num(fid("psoe"), 0)` % (± `r mfid("psoe")`) dels del PSOE, el `r fmt_num(fid("vox"), 0)` % (± `r mfid("vox")`) dels de Vox i el `r fmt_num(fid("sumar_podemos"), 0)` % (± `r mfid("sumar_podemos")`) dels de Sumar (que el 2026 es presenta dividit en Frente Amplio i Podemos).
+- **Nous votants.** Dels `r fmt_num(n_nous / 1000, 0)` mil joves que han fet 18 anys entre les dues eleccions (a les seccions analitzades), el `r fmt_num(p_nous[["abst"]], 0)` % no ha votat segons tslphom + CIS. Aquesta xifra depèn d'un supòsit: les dades electorals no permeten saber quants nous votants s'abstenen (sense a priori, lphom i tslphom en donen un `r fmt_num(nous_sense, 0)` %, una solució de cantonada), i l'a priori suposa que s'abstenen com el conjunt de l'electorat. Entre els qui han votat, els partits que més n'han rebut són `r llista(paste0(nom_cat(names(sort(p_nous[setdiff(names(p_nous), c("abst", "NET_EXITS", "otros"))], decreasing = TRUE)[1:3])), " (", fmt_num(sort(p_nous[setdiff(names(p_nous), c("abst", "NET_EXITS", "otros"))], decreasing = TRUE)[1:3], 0), " %)"))`.
+- **Què aporta cada millora.** Estimar dins de clústers redueix l'error fora de mostra de lphom del `r fmt_num(vm("lphom_sense_clusters", "cv"), 2)` % al `r fmt_num(vm("lphom", "cv"), 2)` %. L'a priori del CIS acosta les matrius a l'enquesta (`r fmt_num(vm("tslphom", "dist_cis"), 1)` → `r fmt_num(vm("tslphom_prior", "dist_cis"), 1)` punts de distància amb la meitat de control dels entrevistats) i redueix les transferències pràcticament nul·les (del `r fmt_num(vm("tslphom", "zeros"), 0)` % al `r fmt_num(vm("tslphom_prior", "zeros"), 0)` % de les cel·les), a canvi d'un ajust una mica pitjor a les dades electorals (`r fmt_num(vm("tslphom", "cv"), 2)` → `r fmt_num(vm("tslphom_prior", "cv"), 2)` %). Vegeu l'apartat 2.
+
+## 1. Dades i mètode
+
+- **Unitats i clústers.** Seccions censals que no s'han redibuixat entre les dues eleccions i amb 50 electors o més. Dins de cada província, les seccions s'agrupen en clústers de perfil electoral semblant (k-means sobre el percentatge de cada partit i de l'abstenció a l'elecció d'origen; un clúster per cada 300 seccions, aproximadament, amb un mínim de 60 i un màxim de 450). Les matrius s'estimen dins de cada clúster, on la hipòtesi d'un comportament comú és més versemblant, i se sumen en vots per obtenir les de la província, la comunitat i Espanya.
+- **Categories.** Les famílies de partits de la resta d'informes: PSOE, PP, Vox, Sumar → Frente Amplio i Podemos i SALF a totes les províncies, i els partits territorials que tenen almenys un 2 % en una província (ERC, Junts, CUP, Aliança Catalana, EAJ-PNV, EH Bildu, Geroa Bai, BNG, CC, Adelante Andalucía). La resta de candidatures, els vots en blanc i els nuls formen un sol grup, i l'abstenció un altre. A les taules d'Espanya, els partits territorials s'agrupen en *nacionalistes i regionalistes*.
+- **Nous votants.** Els espanyols que han fet 18 anys entre les dues eleccions s'estimen per secció amb el cens de població de l'INE (script `13_nous_votants.R`) i entren a l'estimació com una categoria coneguda de l'elecció d'origen (`new_and_exit_voters = "regular"`): la fila *Nous votants (18 anys)*. Per a les autonòmiques, s'escalen pel temps transcorregut fins a les generals de 2026. Les altres altes (nacionalitzacions, retorns) i les baixes (defuncions, canvis de residència) les estima l'algorisme: la fila *Altres altes al cens (net)* i la columna *Baixes del cens (net)*. **L'abstenció dels nous votants no és identificable amb dades agregades:** sense a priori, lphom i tslphom la deixen gairebé a zero a 51 de les 52 províncies, perquè l'abstenció de 2026 ja l'expliquen els qui s'havien abstingut el 2023. L'a priori del CIS suposa que els nous votants s'abstenen com el conjunt de l'electorat de la província (probablement s'abstenen més). Les xifres d'aquesta fila s'han de llegir amb molta cautela.
+- **Mètodes** (paquet `lphom` de R, de Pavía i Romero):
+  - **lphom**: suposa que la matriu de transferències és la mateixa a totes les seccions del clúster i la tria minimitzant les desviacions respecte d'aquesta hipòtesi.
+  - **tslphom**: parteix de lphom i en una segona etapa ajusta una matriu a cada secció, compatible amb els seus resultats; la matriu final és la suma de les locals.
+  - **tslphom + CIS**: tslphom amb una matriu a priori (`apriori`, pes `lambda = 0,5`) feta amb l'enquesta preelectoral del CIS (estudi 3584, `r fmt_num(nrow(cis), 0)` entrevistes útils).
+- **L'a priori del CIS**, província per província:
+  1. **Destinació:** la intenció de vot i, per als indecisos, el partit amb què simpatitzen (variable *voto + simpatía*); els qui no tenen ni intenció ni simpatia no hi compten. Cada vot a un partit es pondera per la probabilitat declarada d'anar a votar (0-10).
+  2. **Ponderació pel record de vot:** els pesos provincials es corregeixen perquè el record de vot de 2023 (inclosos l'abstenció i els qui no tenien edat de votar) reprodueixi el resultat real de la província.
+  3. **Calibratge al resultat de 2026:** entre els qui voten, la taula record × vot s'ajusta (ajust iteratiu proporcional) perquè el vot de 2026 sumi el resultat real, mantenint la composició del pas 2. Sense aquest pas, la ponderació pel record gairebé no canviaria l'a priori, que fa servir les proporcions dins de cada fila.
+  4. Com que les enquestes preelectorals subestimen molt l'abstenció, el CIS només aporta el repartiment entre partits del vot de 2026 de cada grup d'origen; l'abstenció i les baixes de cada grup surten de tslphom sense a priori.
+  5. Cada fila es fa amb els entrevistats de la província si n'hi ha 30 o més que voten un partit; si no, amb els de la comunitat i, si tampoc, queda en blanc. Si a la província hi ha un partit que el CIS no identifica al record de vot (CUP, Geroa Bai), la fila *altres* queda en blanc.
+- **Incertesa.** Les seccions de cada clúster es divideixen tres vegades a l'atzar en dues meitats i cada meitat s'estima per separat. La diferència entre les dues meitats dóna l'error estàndard de cada transferència. **Un asterisc (\*) marca les transferències dins del soroll**: aquelles en què l'interval del 95 % inclou el zero. Aquesta incertesa mesura com depèn l'estimació de quines seccions s'hi fan servir; no inclou l'error de les hipòtesis del model (inferència ecològica), que pot ser més gran.
+
+::: {.callout-warning appearance="simple"}
+**Com s'han de llegir aquestes matrius.** Són estimacions d'inferència ecològica: es dedueixen dels resultats agregats per secció, no de vots individuals, i depenen de supòsits sobre l'homogeneïtat del comportament dins de cada clúster. Fins i tot les transferències sense asterisc poden estar esbiaixades si el supòsit no es compleix. L'enquesta, al seu torn, té els biaixos coneguts del record de vot i de la intenció de vot preelectoral.
+:::
+
+## 2. Com canvien les estimacions
+
+Sense una matriu "real" amb què comparar, es fan servir aquests indicadors:
+
+- **Error fora de mostra (%).** S'estima la matriu amb una meitat de les seccions i es prediuen els resultats de 2026 de l'altra a partir dels de 2023: percentatge d'electors mal assignats. Més baix: la matriu reprodueix millor les dades electorals. *lphom sense clústers* és la referència d'una sola estimació per província.
+- **HETe.** Índex d'heterogeneïtat de lphom (mitjana dels clústers): com s'allunyen les seccions de la hipòtesi d'una matriu comuna. Més baix: més ajust.
+- **Distància al CIS (punts).** L'a priori es construeix amb la meitat dels entrevistats (a l'atzar) i es compara la distribució entre partits estimada amb la de l'altra meitat (calibrada igual), a l'escala del territori. Més baix: més acord amb l'enquesta.
+- **Cel·les < 0,5 %:** transferències pràcticament nul·les, un indicador de solucions "de cantonada". **Cel·les amb soroll:** transferències d'almenys un 0,5 % l'interval de les quals inclou el zero. **Error estàndard mitjà** de les cel·les, en punts.
+
+```{r}
+#| label: tbl-validacio
+#| tbl-cap: "Indicadors de cada mètode, generals 2023 → 2026. Error fora de mostra i HETe: mitjana de les províncies ponderada pel cens."
+num <- function(x, d) ifelse(is.na(x), "–", fmt_num(x, d))
+valid |>
+  transmute(
+    Territori = territori, `Mètode` = metode,
+    `Error fora de mostra (%)` = num(cv, 2), HETe = num(hete, 2),
+    `Distància al CIS (pp)` = num(dist_cis, 1), `Cel·les < 0,5 % (%)` = num(zeros, 0),
+    `Cel·les amb soroll (%)` = num(soroll, 0), `Error estàndard mitjà (pp)` = num(se, 2)
+  ) |>
+  knitr::kable(align = "llrrrrrr")
+```
+
+```{r}
+#| results: asis
+fr <- function(t, m, v) filter(valid, territori == t, clau == m)[[v]]
+frases <- purrr::map_chr(names(TERRITORIS), \(k) {
+  t <- TERRITORIS[[k]]$nom
+  paste0(
+    "**", t, "**: els clústers ", if (round(fr(t, "lphom", "cv"), 2) < round(fr(t, "lphom_sense_clusters", "cv"), 2)) "redueixen" else "no redueixen",
+    " l'error de lphom (", fmt_num(fr(t, "lphom_sense_clusters", "cv"), 2), " → ", fmt_num(fr(t, "lphom", "cv"), 2),
+    " %); l'a priori ", if (fr(t, "tslphom_prior", "dist_cis") < fr(t, "tslphom", "dist_cis")) "acosta" else "no acosta",
+    " l'estimació a l'enquesta (", fmt_num(fr(t, "tslphom", "dist_cis"), 1), " → ",
+    fmt_num(fr(t, "tslphom_prior", "dist_cis"), 1), " punts) i l'error fora de mostra passa del ",
+    fmt_num(fr(t, "tslphom", "cv"), 2), " % al ", fmt_num(fr(t, "tslphom_prior", "cv"), 2), " %."
+  )
+})
+cat(paste0("- ", frases), sep = "\n")
+```
+
+**Lectura.** Estimar dins de clústers de seccions semblants és la millora que més clarament redueix l'error de predicció: la hipòtesi d'una matriu comuna és més versemblant dins de cada clúster que a tota la província. Entre mètodes, tslphom ajusta millor que lphom dins de la mostra (HETe), però fora de mostra les diferències són petites, perquè aquesta prova prediu amb una sola matriu per clúster, que és el supòsit de lphom. Afegir l'a priori del CIS té un cost petit en l'ajust a les dades electorals, acosta les matrius a l'evidència de l'enquesta i elimina moltes solucions de cantonada, sobretot en les transferències entre partits que les dades agregades no poden distingir. Si l'enquesta té biaixos, l'a priori també els hi trasllada: és un compromís entre dues fonts imperfectes, no una validació.
+
+```{r}
+#| results: asis
+for (k in names(TERRITORIS)) apartat(k)
+```
+
+## Annex: indicadors per província
+
+```{r}
+#| label: tbl-provincies
+#| tbl-cap: "Seccions, clústers, error fora de mostra (%) i distància al CIS (punts, meitat de control dins de la província), generals 2023 → 2026."
+noms_prov <- read_reference("provincies.csv")
+purrr::map(gen, \(r) tibble(
+  codi_prov = r$codi_prov, Seccions = r$n_seccions, `Clústers` = r$n_clusters,
+  `Error sense clústers` = r$cv[["lphom_sense_clusters"]],
+  `Error lphom` = r$cv[["lphom"]], `Error tslphom` = r$cv[["tslphom"]],
+  `Error tslphom + CIS` = r$cv[["tslphom_prior"]],
+  `CIS tslphom` = r$dist_cis[["tslphom"]], `CIS tslphom + CIS` = r$dist_cis[["tslphom_prior"]]
+)) |>
+  purrr::list_rbind() |>
+  left_join(select(noms_prov, codi_prov, `Província` = provincia), by = "codi_prov") |>
+  relocate(`Província`) |>
+  select(-codi_prov) |>
+  arrange(`Província`) |>
+  mutate(across(starts_with("Error"), \(x) fmt_num(x, 2)), across(starts_with("CIS"), \(x) fmt_num(x, 1))) |>
+  knitr::kable(align = "lrrrrrrrr")
+```

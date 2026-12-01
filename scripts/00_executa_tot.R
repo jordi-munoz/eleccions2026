@@ -15,7 +15,8 @@ scripts <- c(
   "08_construeix_mapa_seccions.R",
   "09_importa_corts_2023.R",
   "10_importa_euskal_herria.R",
-  "11_importa_illes_2023.R"
+  "11_importa_illes_2023.R",
+  "13_nous_votants.R"
 )
 
 for (s in scripts) {

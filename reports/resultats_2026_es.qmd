@@ -242,6 +242,10 @@ cat(paste0(
 
 Las correlaciones positivas indican que al partido le ha ido mejor donde la participación ha subido más; las negativas, que le ha ido peor. Por la falacia ecológica, esto no demuestra que los nuevos votantes lo hayan votado, pero sí que la movilización se ha concentrado en zonas donde ha crecido.
 
+```{r}
+#| child: "_transferencies.qmd"
+```
+
 ## Anexo: familias de partidos
 
 ```{r}

@@ -252,6 +252,10 @@ Les correlacions positives indiquen que el partit ha anat millor on la participa
 #| child: !expr c("_multi_setup.qmd", "_autonomiques.qmd", "_mapes_seccions.qmd", "_perfil_vot.qmd")
 ```
 
+```{r}
+#| child: "_transferencies.qmd"
+```
+
 ## Annex: famílies de partits
 
 ```{r}

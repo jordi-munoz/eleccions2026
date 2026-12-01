@@ -28,6 +28,10 @@ eleccions2026/
 │   │   ├── 2023_cortsvalencianes/   # Corts Valencianes 2023 per secció (Generalitat Valenciana, .ods)
 │   │   ├── Euskal-herria/           # Parlament Basc 2024 (Cas-csv/MesPv24_c.csv) i de Navarra 2023, per mesa
 │   │   ├── 2023_illes/              # Parlament de les Illes Balears 2023 (cubs de l'IBESTAT, CSV)
+│   │   ├── cis_pre/                 # Preelectoral del CIS, generals 2026 (estudi 3584, 3584.sav)
+│   │   ├── censo_poblacion/         # INE Cens de Població 2021-2026: edat quinquennal per secció
+│   │   │                            #   (una taula per província), edat any a any per municipi (68542)
+│   │   │                            #   i per nacionalitat a les ciutats principals (68543)
 │   │   └── sociodem/                # INE ADRH per secció (taules 30824, 30832)
 │   ├── maps/                        # Contorns de seccions de l'INE (SECC_CE_*.shp; NO al repositori)
 │   ├── reference/                   # Taules editables a mà (sí al repositori)
@@ -55,6 +59,8 @@ eleccions2026/
 │   ├── read_corts.R                 # Lector de les Corts Valencianes i codificació de municipis
 │   ├── read_euskal_herria.R         # Lectors del Parlament Basc i del Parlament de Navarra (per mesa)
 │   ├── read_illes.R                 # Lector dels cubs de l'IBESTAT (Parlament de les Illes Balears)
+│   ├── transferencies.R             # Transferències de vot (lphom), a priori del CIS i validació
+│   ├── nous_votants.R               # Lectors del Cens de Població i pesos de la cohort de nous votants
 │   ├── mapa.R                       # Dades i widgets dels mapes interactius per secció
 │   ├── aggregate.R                  # Mesa -> secció, unió entre eleccions
 │   ├── analysis.R                   # Ajust, quintils, correlacions
@@ -73,7 +79,9 @@ eleccions2026/
 │   ├── 08_construeix_mapa_seccions.R  # Contorns simplificats de Catalunya i del País Valencià (mapes)
 │   ├── 09_importa_corts_2023.R      # Corts Valencianes 2023 per secció
 │   ├── 10_importa_euskal_herria.R   # Parlament Basc 2024 i Parlament de Navarra 2023 per secció
-│   └── 11_importa_illes_2023.R      # Parlament de les Illes Balears 2023 per secció
+│   ├── 11_importa_illes_2023.R      # Parlament de les Illes Balears 2023 per secció
+│   ├── 12_estima_transferencies.R   # Transferències de vot per província (lent; no és a 00_executa_tot.R)
+│   └── 13_nous_votants.R            # Nous votants (18 anys entre 2023 i 2026) per secció
 ├── reports/                         # Informes Quarto (.qmd)
 │   ├── participacio_18h.qmd         # Avanç de les 18h (2026 vs 2023)
 │   ├── resultats_2026_ca.qmd        # Resultats 2026, en català (Espanya o Catalunya)
@@ -81,6 +89,7 @@ eleccions2026/
 │   ├── resultats_2026_va.qmd        # Resultats 2026 al País Valencià, en valencià
 │   ├── resultats_2026_es_comunitat.qmd  # Resultats 2026 al País Basc o a Navarra, en castellà
 │   ├── resultats_2026_ib.qmd        # Resultats 2026 a les Illes Balears, en català
+│   ├── transferencies_2026.qmd      # Transferències de vot (esborrany, no publicat)
 │   ├── _resultats_setup.qmd         # Càlculs i gràfics comuns dels informes de resultats
 │   ├── _multi_setup.qmd             # Dades per secció de totes les eleccions d'una comunitat
 │   ├── _autonomiques.qmd            # Apartat de les autonòmiques (Parlament 2024, Corts 2023)
@@ -127,6 +136,7 @@ Rscript -e 'testthat::test_dir("tests/testthat")'     # tests
 Paquets: `dplyr`, `tidyr`, `readr`, `purrr`, `stringr`, `here`, `data.table`,
 `fixest`, `ggplot2`, `ggrepel`, `plotly`, `modelsummary`, `knitr`, `scales`,
 `forcats`, `sf`, `geojsonsf`, `jsonlite`, `leaflet`, `htmlwidgets`, `htmltools`, `readODS`,
+`lphom`, `haven`,
 `testthat`, i Quarto.
 
 ### Informes de resultats 2026
@@ -252,6 +262,42 @@ Si s'afegeix un informe nou, cal incloure'l a la llista `informes` de
   (`R/resultats.R`, codi del Ministeri), a `FAMS` (`_resultats_setup.qmd`) i,
   si cal, una columna `ca_<àmbit>` amb els noms dels partits a
   `etiquetes_families.csv`.
+
+### Transferències de vot
+
+`scripts/12_estima_transferencies.R` estima, província per província, les
+matrius de transferència entre les generals de 2023 i les de 2026 i entre
+l'última autonòmica i les generals de 2026 (Catalunya, País Valencià, Illes
+Balears, País Basc i Navarra), amb el paquet `lphom`:
+
+- **Clústers:** dins de cada província, les seccions estables s'agrupen per
+  k-means segons el vot de l'elecció d'origen (unes 300 per clúster, entre 60 i
+  450) i s'estima dins de cada clúster; les matrius se sumen en vots.
+- **Nous votants:** la sortida de `13_nous_votants.R` entra com a columna
+  coneguda de l'elecció d'origen (`new_and_exit_voters = "regular"`). Per a les
+  autonòmiques s'escala pel temps fins a les generals de 2026.
+- **Mètodes:** `lphom`, `tslphom` i `tslphom` amb una matriu a priori del CIS
+  (preelectoral, estudi 3584). L'a priori: intenció de vot o, per als
+  indecisos, simpatia, ponderada per la probabilitat d'anar a votar;
+  postestratificació pel record de vot de 2023 i calibratge (IPF) al resultat
+  de 2026 de la província. El CIS només aporta el repartiment entre partits;
+  l'abstenció i les baixes surten de `tslphom` sense a priori. Les files sense
+  prou entrevistats prenen l'estimació de les dades. El CIS no pregunta pel
+  vot a les autonòmiques: aquestes comparacions no tenen a priori.
+- **Incertesa i validació:** tres divisions aleatòries de les seccions de cada
+  clúster en meitats. La diferència entre meitats dóna l'error estàndard de
+  cada cel·la (l'informe marca amb un asterisc les transferències l'interval
+  del 95 % de les quals inclou el zero) i la predicció de l'altra meitat,
+  l'error fora de mostra. També es compara amb la meitat de control dels
+  entrevistats del CIS.
+- Els resultats es desen a `data/processed/transferencies/` (una per
+  província, es reaprofiten) i `data/processed/transferencies.rds`. La primera
+  versió, sense clústers ni nous votants, és a `transferencies_v1`. Triga
+  aproximadament una hora en paral·lel (`NUCLIS = 3`); no forma part de
+  `00_executa_tot.R`.
+- L'informe `reports/transferencies_2026.qmd` es renderitza a mà
+  (`quarto render reports/transferencies_2026.qmd`) i encara no es copia a
+  `docs/`.
 
 ## Decisions metodològiques
 

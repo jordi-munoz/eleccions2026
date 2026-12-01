@@ -14,6 +14,7 @@ paths <- list(
   raw_2023_illes = here::here("data", "raw", "2023_illes"),
   raw_euskal_herria = here::here("data", "raw", "Euskal-herria"),
   raw_sociodem = here::here("data", "raw", "sociodem"),
+  raw_censo = here::here("data", "raw", "censo_poblacion"),
   mapes = here::here("data", "maps"),
   reference = here::here("data", "reference"),
   processed = here::here("data", "processed")
