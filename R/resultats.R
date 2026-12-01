@@ -186,11 +186,11 @@ coeficients_estandard <- function(df, y, xs, pes = "cens_23") {
 #' Etiquetes de les variables dels informes de resultats
 #'
 #' @param v Noms de variable.
-#' @param lang "ca" o "es".
+#' @param lang "ca", "es" o "en".
 #' @param etiq_families Taula etiquetes_families.csv.
 #' @param ambit "espanya" o una comunitat. Si `etiq_families` té una columna
 #'   `<lang>_<ambit>`, se'n fan servir els noms (p. ex. PSC en lloc de PSOE).
-etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
+etiqueta_variable <- function(v, lang = c("ca", "es", "en"), etiq_families,
                               ambit = "espanya") {
   lang <- match.arg(lang)
   fixes <- list(
@@ -213,18 +213,28 @@ etiqueta_variable <- function(v, lang = c("ca", "es"), etiq_families,
       log_poblacio_mun = "Población del municipio",
       part_final_23 = "Participación 2023",
       dif_final = "Cambio de participación"
+    ),
+    en = c(
+      renda_neta_persona = "Income per person",
+      log_renda = "Income per person",
+      pct_65mes = "% aged 65+",
+      pct_estrangera = "% foreign nationals",
+      pct_llars_unipersonals = "% single-person households",
+      log_poblacio_mun = "Municipality population",
+      part_final_23 = "Turnout 2023",
+      dif_final = "Change in turnout"
     )
   )[[lang]]
   col_ambit <- paste0(lang, "_", ambit)
   col <- if (col_ambit %in% names(etiq_families)) col_ambit else lang
   noms_fam <- stats::setNames(etiq_families[[col]], etiq_families$familia)
-  vot <- if (lang == "ca") "Vot" else "Voto"
+  vot <- c(ca = "Vot", es = "Voto", en = "Vote")[[lang]]
   purrr::map_chr(v, \(x) {
     f <- sub("^(pct_fam_|dif_fam_)(.*?)(_23|_26)?$", "\\2", x, perl = TRUE)
     if (x %in% names(fixes)) {
       fixes[[x]]
     } else if (grepl("^pct_fam_.*_23$", x)) {
-      paste(vot, noms_fam[[f]], "2023")
+      if (lang == "en") paste("2023", noms_fam[[f]], "vote") else paste(vot, noms_fam[[f]], "2023")
     } else if (grepl("^(dif_fam_|pct_fam_)", x)) {
       noms_fam[[f]]
     } else {

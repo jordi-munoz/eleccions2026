@@ -44,6 +44,10 @@ informes <- list(
     html = "resultats_2026_espanya_es.html"
   ),
   list(
+    qmd = "resultats_2026_en.qmd", params = NULL,
+    html = "resultats_2026_espanya_en.html"
+  ),
+  list(
     qmd = "resultats_2026_ca.qmd", params = c(ambit = "catalunya"),
     html = "resultats_2026_catalunya_ca.html",
     title = "Eleccions generals 2026 a Catalunya: participació i resultats"

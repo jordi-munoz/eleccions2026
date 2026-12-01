@@ -480,7 +480,7 @@ fig_transferencies <- function(m, se, noms, per = "fila", titol_files = NULL,
   } else {
     p <- percentatges_fila(m)
   }
-  milers <- function(x) paste0(" (", format(round(x / 1000), big.mark = ".", decimal.mark = ","), "k)")
+  milers <- function(x) paste0(" (", fmt_num(x / 1000, 0), "k)")
   etq_files <- noms(rev(rownames(p)))
   if (per == "fila") etq_files <- paste0(etq_files, milers(rowSums(m)[rev(rownames(p))]))
   etq_cols <- noms(colnames(p))

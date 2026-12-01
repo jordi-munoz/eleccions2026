@@ -155,6 +155,7 @@ aquestes versions a `reports/`:
 |---|---|---|
 | `resultats_2026_espanya_ca.html` | Espanya | català |
 | `resultats_2026_espanya_es.html` | Espanya | castellà |
+| `resultats_2026_espanya_en.html` | Espanya | anglès (`resultats_2026_en.qmd`) |
 | `resultats_2026_catalunya_ca.html` | Catalunya | català |
 | `resultats_2026_pais_valencia_va.html` | País Valencià | català (valencià) |
 | `resultats_2026_euskadi_es.html` | País Basc | castellà |

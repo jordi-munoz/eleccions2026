@@ -80,11 +80,16 @@ desa_png <- function(p, fitxer, titol = NULL, subtitol = NULL,
   invisible(p)
 }
 
+# Format dels nombres: coma decimal i "12,3 %" (català i castellà); amb
+# options(eleccions.decimal = "."), punt decimal i "12.3%" (anglès)
 fmt_num <- function(x, d = 1) {
   x <- round(x, d) + 0 # + 0 evita el "-0,0"
-  formatC(x, format = "f", digits = d, decimal.mark = ",", big.mark = ".")
+  dec <- getOption("eleccions.decimal", ",")
+  formatC(x, format = "f", digits = d, decimal.mark = dec, big.mark = if (dec == ",") "." else ",")
 }
-fmt_pct <- function(x, d = 1) paste0(fmt_num(x, d), " %")
+fmt_pct <- function(x, d = 1) {
+  paste0(fmt_num(x, d), if (getOption("eleccions.decimal", ",") == ",") " %" else "%")
+}
 fmt_pp <- function(x, d = 1) {
   # El signe es decideix després d'arrodonir: així 0,004 surt "0,0" i no "+0,0"
   paste0(ifelse(round(x, d) > 0, "+", ""), fmt_num(x, d), " pp")

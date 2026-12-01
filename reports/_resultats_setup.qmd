@@ -6,7 +6,7 @@
 # resultats_2026_ca.qmd i resultats_2026_es.qmd). Paràmetres:
 #   params$ambit: "espanya", "catalunya", "pais_valencia", "euskadi", "navarra"
 #                 o "illes_balears"
-#   params$lang:  "ca", "va" (català amb formes valencianes) o "es"
+#   params$lang:  "ca", "va" (català amb formes valencianes), "es" o "en"
 
 library(dplyr)
 library(tidyr)
@@ -26,7 +26,9 @@ ES_IB <- AMBIT == "illes_balears"
 # El valencià comparteix els textos generats en català; vv() tria la variant
 # valenciana on és diferent (vore, tindre, -ix...). Els demostratius, en la forma
 # aquest/aquesta (no este/esta)
-LANG_BASE <- if (LANG == "es") "es" else "ca"
+LANG_BASE <- if (LANG %in% c("es", "en")) LANG else "ca"
+# Anglès: punt decimal i "12.3%" (vegeu fmt_num())
+if (LANG == "en") options(eleccions.decimal = ".")
 # A les Illes Balears, la unitat de les comparacions és l'illa: els textos
 # comuns que parlen de "província" s'hi adapten automàticament
 u_ <- function(x) {
@@ -43,11 +45,17 @@ u_ <- function(x) {
   for (k in names(canvis)) x <- gsub(k, canvis[[k]], x, fixed = TRUE)
   x
 }
-tr <- function(ca, es) u_(if (LANG == "es") es else ca)
+# tr(): català o castellà (i anglès, si s'indica; si no, el castellà)
+tr <- function(ca, es, en = es) u_(if (LANG == "en") en else if (LANG == "es") es else ca)
 vv <- function(ca, va) if (LANG == "va") va else ca
 # Text en les tres variants dels apartats comuns dels informes de comunitat
-txt <- function(ca, es, va = ca) u_(if (LANG == "es") es else if (LANG == "va") va else ca)
-NOM_AMBIT <- if (LANG_BASE == "es") {
+txt <- function(ca, es, va = ca, en = es) {
+  u_(if (LANG == "en") en else if (LANG == "es") es else if (LANG == "va") va else ca)
+}
+NOM_AMBIT <- if (LANG == "en") {
+  c(espanya = "Spain", catalunya = "Catalonia", pais_valencia = "Valencian Community",
+    euskadi = "Basque Country", navarra = "Navarre", illes_balears = "Balearic Islands")[[AMBIT]]
+} else if (LANG_BASE == "es") {
   c(espanya = "España", catalunya = "Cataluña", pais_valencia = "Comunitat Valenciana",
     euskadi = "País Vasco", navarra = "Navarra", illes_balears = "Illes Balears")[[AMBIT]]
 } else {
@@ -80,7 +88,7 @@ FAMS <- if (ES_CAT) {
 }
 FAMS_VOT <- setdiff(FAMS, "salf") # SALF no es presentava el 2023
 
-i_ <- tr(" i ", " y ")
+i_ <- tr(" i ", " y ", " and ")
 llista <- function(x) {
   if (length(x) <= 1) return(x)
   paste0(paste(x[-length(x)], collapse = ", "), i_, x[length(x)])
@@ -88,8 +96,8 @@ llista <- function(x) {
 
 # Dades ---------------------------------------------------------------------
 seccions <- read_processed("seccions_2023_2026") |> filtra_ambit(AMBIT)
-if (LANG_BASE == "es") {
-  # Noms de província en castellà
+if (LANG_BASE %in% c("es", "en")) {
+  # Noms de província en castellà (també a l'informe en anglès)
   seccions <- seccions |>
     select(-provincia) |>
     left_join(select(read_reference("provincies.csv"), codi_prov, provincia = provincia_es),
@@ -97,7 +105,7 @@ if (LANG_BASE == "es") {
 }
 # Illes Balears: l'illa fa de "província" (codi_prov i provincia)
 NOMS_ILLA <- c(mallorca = "Mallorca", menorca = "Menorca",
-               eivissa = tr("Eivissa", "Ibiza"), formentera = "Formentera")
+               eivissa = tr("Eivissa", "Ibiza", "Ibiza"), formentera = "Formentera")
 municipis_illa <- if (ES_IB) read_reference("illes_balears_municipis.csv")
 if (ES_IB) seccions <- agrupa_per_illa(seccions, municipis_illa, NOMS_ILLA)
 totals <- agrega_resultats(seccions, FAMS)
@@ -111,12 +119,13 @@ absents_23 <- purrr::map(FAMS_VOT, \(f) {
     transmute(familia = f, provincia)
 }) |> purrr::list_rbind()
 nota_absents <- if (nrow(absents_23) == 0) "" else {
-  paste0(tr("Compte: ", "Atención: "), llista(paste0(
-    nom_fam(absents_23$familia), tr(" no tenia vots a ", " no tenía votos en "),
+  paste0(tr("Compte: ", "Atención: ", "Note: "), llista(paste0(
+    nom_fam(absents_23$familia), tr(" no tenia vots a ", " no tenía votos en ", " had no votes in "),
     absents_23$provincia
   )), tr(
     paste0(vv(" el 2023", " en 2023"), ", segons el fitxer oficial; el canvi és tot el resultat de 2026."),
-    " en 2023, según el fichero oficial; el cambio es todo el resultado de 2026."
+    " en 2023, según el fichero oficial; el cambio es todo el resultado de 2026.",
+    " in 2023, according to the official file; its change is its whole 2026 result."
   ))
 }
 pct_cup_23 <- agrega_resultats(seccions, "cup")$pct_cup_23
@@ -149,8 +158,10 @@ q_part_mida <- resum_per_grup(base, "mida_mun", "dif_final_rel")
 
 xs_model <- c(XS_VOT[XS_VOT != "pct_fam_psoe_23"], setdiff(XS_SD, "renda_neta_persona"), "log_renda")
 MODELS <- c(
-  tr("Sense controlar la participació 2023", "Sin controlar la participación 2023"),
-  tr("Controlant la participació 2023", "Controlando la participación 2023")
+  tr("Sense controlar la participació 2023", "Sin controlar la participación 2023",
+     "Without controlling for 2023 turnout"),
+  tr("Controlant la participació 2023", "Controlando la participación 2023",
+     "Controlling for 2023 turnout")
 )
 coef_part <- bind_rows(
   coeficients_estandard(base, "dif_final", xs_model) |> mutate(model = MODELS[1]),
@@ -198,7 +209,7 @@ taula_families <- function(col_nota, families = FAMS) {
 
 # Text generat a partir de les dades ---------------------------------------------
 mes_menys <- function(r) {
-  if (r >= 0) tr("més", "más") else tr("menys", "menos")
+  if (r >= 0) tr("més", "más", "more") else tr("menys", "menos", "less")
 }
 fr <- function(r) paste0("r = ", fmt_num(r, 2))
 # Primera lletra en minúscula (respecta sigles com PP o PSOE)
@@ -211,7 +222,8 @@ top_cor <- function(cc, n = 3) cc |> arrange(desc(abs(r))) |> head(n)
 frase_part <- function(etq, r) {
   tr(
     paste0("on hi havia més **", minuscula(etq), "**, ha pujat ", mes_menys(r), " (", fr(r), ")"),
-    paste0("donde había más **", minuscula(etq), "**, ha subido ", mes_menys(r), " (", fr(r), ")")
+    paste0("donde había más **", minuscula(etq), "**, ha subido ", mes_menys(r), " (", fr(r), ")"),
+    paste0("where **", minuscula(etq), "** was higher, turnout rose ", mes_menys(r), " (", fr(r), ")")
   )
 }
 
@@ -227,32 +239,42 @@ descriu_fam <- function(f, llindar = 0.1) {
   r_propi <- cor_fam$r[cor_fam$familia == f & cor_fam$x == propi]
   dif <- totals[[paste0("dif_", f)]]
   enum <- function(d) paste0(llista(minuscula(d$etiqueta_x)), " (", llista(fmt_num(d$r, 2)), ")")
+  # Anglès: "did better where X and Y were higher (r1 and r2)"
+  en_mes_alt <- function(inici, d) {
+    paste0(inici, " where ", llista(minuscula(d$etiqueta_x)), if (nrow(d) > 1) " were" else " was",
+           " higher (", llista(fmt_num(d$r, 2)), ")")
+  }
   frases <- c(
     if (nrow(pos) > 0) {
       tr(paste0("ha anat millor on hi havia més ", enum(pos)),
-         paste0("le ha ido mejor donde había más ", enum(pos)))
+         paste0("le ha ido mejor donde había más ", enum(pos)),
+         en_mes_alt("did better", pos))
     },
     if (nrow(neg) > 0) {
       tr(paste0("pitjor on hi havia més ", enum(neg)),
-         paste0("peor donde había más ", enum(neg)))
+         paste0("peor donde había más ", enum(neg)),
+         en_mes_alt("worse", neg))
     }
   )
   cos <- if (length(frases) > 0) {
     paste0(llista(frases), ".")
   } else {
     tr("cap variable no hi té una correlació de 0,1 o més.",
-       "ninguna variable tiene una correlación de 0,1 o más.")
+       "ninguna variable tiene una correlación de 0,1 o más.",
+       "no variable has a correlation of 0.1 or more.")
   }
   extra <- if (length(r_propi) == 1 && r_propi <= -llindar) {
     tr(paste0(" Com és habitual, ha anat pitjor on era més fort ", vv("el 2023", "en 2023"), " (", fr(r_propi), ")."),
-       paste0(" Como es habitual, le ha ido peor donde era más fuerte en 2023 (", fr(r_propi), ")."))
+       paste0(" Como es habitual, le ha ido peor donde era más fuerte en 2023 (", fr(r_propi), ")."),
+       paste0(" As is usual, it did worse where it was strongest in 2023 (", fr(r_propi), ")."))
   } else {
     ""
   }
   paste0(
     "**", nom_fam(f), "** (", fmt_pp(dif), "): ", cos, extra, " ",
     tr("Correlació amb la pujada de la participació: ",
-       "Correlación con la subida de la participación: "), fr(r_mob), "."
+       "Correlación con la subida de la participación: ",
+       "Correlation with the rise in turnout: "), fr(r_mob), "."
   )
 }
 
@@ -263,14 +285,15 @@ cor_mob <- cor_fam |> filter(x == "dif_final") |> arrange(desc(r))
 dir_png <- here::here("outputs", "figures", paste0("resultats_2026_", AMBIT, "_", LANG))
 font_png <- tr(
   "Font: Ministeri de l'Interior (resultats per mesa 2023 i 2026, sense CERA); INE. Elaboració pròpia.",
-  "Fuente: Ministerio del Interior (resultados por mesa 2023 y 2026, sin CERA); INE. Elaboración propia."
+  "Fuente: Ministerio del Interior (resultados por mesa 2023 y 2026, sin CERA); INE. Elaboración propia.",
+  "Source: Ministry of the Interior (polling-station results 2023 and 2026, excluding votes from abroad); INE. Author's calculations."
 )
 desa <- function(p, nom, titol, ...) {
   desa_png(p, nom, titol, font = font_png, dir = dir_png, ...)
 }
 
-etq_q <- c(tr("Q1\nmenys", "Q1\nmenos"), "Q2", "Q3", "Q4", tr("Q5\nmés", "Q5\nmás"))
-lab_rel <- tr("pp respecte de la província", "pp respecto de la provincia")
+etq_q <- c(tr("Q1\nmenys", "Q1\nmenos", "Q1\nlowest"), "Q2", "Q3", "Q4", tr("Q5\nmés", "Q5\nmás", "Q5\nhighest"))
+lab_rel <- tr("pp respecte de la província", "pp respecto de la provincia", "pp relative to the province")
 
 fig_part_prov <- function() {
   d <- per_prov |>
@@ -289,7 +312,7 @@ fig_part_prov <- function() {
       labels = \(x) paste0(x, " %"),
       expand = expansion(mult = c(0.02, 0.15))
     ) +
-    labs(x = tr("Participació", "Participación"), y = NULL) +
+    labs(x = tr("Participació", "Participación", "Turnout"), y = NULL) +
     theme_informe()
 }
 
@@ -297,9 +320,9 @@ fig_cor_part <- function() {
   d <- cor_part |>
     mutate(
       tipus = case_when(
-        variable %in% XS_VOT ~ tr("Vot 2023", "Voto 2023"),
-        variable == "part_final_23" ~ tr("Participació 2023", "Participación 2023"),
-        TRUE ~ tr("Sociodemografia", "Sociodemografía")
+        variable %in% XS_VOT ~ tr("Vot 2023", "Voto 2023", "Vote 2023"),
+        variable == "part_final_23" ~ tr("Participació 2023", "Participación 2023", "Turnout 2023"),
+        TRUE ~ tr("Sociodemografia", "Sociodemografía", "Sociodemographics")
       ),
       etiqueta = forcats::fct_reorder(etiqueta, r)
     )
@@ -312,12 +335,13 @@ fig_cor_part <- function() {
               size = 3.2, colour = PAL$text2, show.legend = FALSE) +
     scale_colour_manual(values = stats::setNames(
       c(PAL$serie1, PAL$serie2, PAL$base),
-      c(tr("Vot 2023", "Voto 2023"), tr("Sociodemografia", "Sociodemografía"),
-        tr("Participació 2023", "Participación 2023"))
+      c(tr("Vot 2023", "Voto 2023", "Vote 2023"), tr("Sociodemografia", "Sociodemografía", "Sociodemographics"),
+        tr("Participació 2023", "Participación 2023", "Turnout 2023"))
     ), name = NULL) +
     scale_x_continuous(expand = expansion(mult = 0.2)) +
     labs(x = tr("Correlació (r) amb el canvi de participació, dins de cada província",
-                "Correlación (r) con el cambio de participación, dentro de cada provincia"),
+                "Correlación (r) con el cambio de participación, dentro de cada provincia",
+                "Correlation (r) with the change in turnout, within each province"),
          y = NULL) +
     theme_informe()
 }
@@ -340,8 +364,8 @@ fig_mida <- function(q) {
     geom_line(colour = PAL$serie1, linewidth = 0.8) +
     geom_pointrange(aes(ymin = mitjana - 1.96 * se, ymax = mitjana + 1.96 * se),
                     colour = PAL$serie1, size = 0.4, linewidth = 0.6) +
-    scale_x_discrete(labels = \(x) gsub("-", "-\n", x)) +
-    labs(x = tr("Habitants del municipi", "Habitantes del municipio"), y = lab_rel) +
+    scale_x_discrete(labels = \(x) gsub("-", "-\n", if (LANG == "en") gsub(".", ",", x, fixed = TRUE) else x)) +
+    labs(x = tr("Habitants del municipi", "Habitantes del municipio", "Municipality population"), y = lab_rel) +
     theme_informe()
 }
 
@@ -357,7 +381,8 @@ fig_coef <- function() {
     scale_colour_manual(values = stats::setNames(c(PAL$base, PAL$serie1), MODELS),
                         name = NULL) +
     labs(x = tr("Canvi de participació (pp) per cada desviació típica més",
-                "Cambio de participación (pp) por cada desviación típica más"),
+                "Cambio de participación (pp) por cada desviación típica más",
+                "Change in turnout (pp) per one standard deviation increase"),
          y = NULL) +
     theme_informe()
 }
@@ -379,7 +404,8 @@ fig_resultats <- function() {
     scale_x_continuous(labels = \(x) paste0(x, " %"),
                        expand = expansion(mult = c(0.02, 0.15))) +
     labs(x = tr("% sobre vots vàlids (gris: 2023; color: 2026)",
-                "% sobre votos válidos (gris: 2023; color: 2026)"), y = NULL) +
+                "% sobre votos válidos (gris: 2023; color: 2026)",
+                "% of valid votes (grey: 2023; colour: 2026)"), y = NULL) +
     theme_informe()
 }
 
@@ -447,7 +473,7 @@ fig_fam_mida <- function() {
       breaks = c(1, 4, 7), labels = c("<1k", "20-50k", "500k+"),
       expand = expansion(mult = 0.08)
     ) +
-    labs(x = tr("Habitants del municipi", "Habitantes del municipio"), y = lab_rel) +
+    labs(x = tr("Habitants del municipi", "Habitantes del municipio", "Municipality population"), y = lab_rel) +
     theme_informe() +
     theme(panel.spacing.x = unit(1.2, "lines"))
 }

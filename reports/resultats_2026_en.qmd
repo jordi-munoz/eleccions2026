@@ -1,0 +1,259 @@
+---
+title: "2026 Spanish general election: turnout and results"
+subtitle: "Where turnout rose most and where parties gained or lost ground, by census section"
+date: today
+date-format: "D/M/YYYY"
+lang: en
+params:
+  ambit: espanya
+  lang: en
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 5.5
+    fig-dpi: 150
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+{{< include _resultats_setup.qmd >}}
+
+```{r}
+#| include: false
+# English version of the Spain-wide report (resultats_2026_es.qmd). Shares the
+# calculations and charts with the other results reports (_resultats_setup.qmd)
+# and the vote-transfer section (_transferencies.qmd).
+stopifnot(AMBIT == "espanya", LANG == "en")
+b_conv <- coef_part |> filter(x == "part_final_23") |> pull(estimate)
+coef_amb <- coef_part |> filter(model == MODELS[2], x != "part_final_23") |>
+  arrange(desc(abs(estimate)))
+coef_sense <- coef_part |> filter(model == MODELS[1]) |>
+  arrange(desc(abs(estimate)))
+r2_amb <- unique(coef_part$r2_within[coef_part$model == MODELS[2]])
+# Is 2023 turnout the largest effect in the model that controls for it?
+conv_domina <- abs(b_conv) > abs(coef_amb$estimate[1])
+data_escrutini <- format(max(read_processed("avanc_2026_mesa")$data_fitxer), "%d/%m/%Y")
+```
+
+::: {.callout-note appearance="simple"}
+**Spain.** Polling-station results from the Ministry of the Interior count (`r data_escrutini` and the following early hours, 99.99% counted), compared with those of the general election of 23 July 2023. Votes cast from abroad (CERA) are not included.
+:::
+
+## Summary
+
+- **Turnout went from `r fmt_pct(totals$part_23)` to `r fmt_pct(totals$part_26)`** (`r fmt_pp(totals$dif_part)`). It rose most in `r llista(per_prov |> slice_max(dif_part, n = n_top) |> pull(provincia))` and least in `r llista(per_prov |> slice_min(dif_part, n = n_top) |> pull(provincia))`.
+- **Where did turnout rise most?** Within each province, the increase was `r if (r_conv < 0) "larger where fewer people had voted in 2023" else "larger where more people had already voted in 2023"` (`r fr(r_conv)`)`r if (r_conv < 0) ": low-turnout areas caught up with the rest" else ""`. In addition, `r frase_part(top_cor(filter(cor_part, variable != "part_final_23"), 1)$etiqueta, top_cor(filter(cor_part, variable != "part_final_23"), 1)$r)`.
+- **Results:** `r llista(paste0(nom_fam(FAMS), " ", sapply(FAMS, \(f) fmt_pp(totals[[paste0("dif_", f)]]))))`.
+- **Who benefited from the higher turnout?** The change most associated with the rise in turnout is that of **`r nom_fam(cor_mob$familia[1])`** (`r fr(cor_mob$r[1])`); the least, that of **`r nom_fam(cor_mob$familia[nrow(cor_mob)])`** (`r fr(cor_mob$r[nrow(cor_mob)])`).
+
+## Data and method
+
+- **Unit of analysis:** the census section. To compare 2023 and 2026, the analysis uses sections that were not redrawn (their electorate did not change by more than ±15%), with 100 or more registered voters and voters in both years: `r fmt_num(nrow(base), 0)` sections, `r fmt_pct(pct_cens_base, 0)` of the electorate. Totals and province figures include all sections.
+- **Within each province:** all comparisons between sections are made within each province (correlations on deviations from the provincial mean; quintiles calculated in each province). This keeps differences between territories separate from differences between neighbourhoods.
+- **Profile of each section:** 2023 vote for each party and INE indicators (2024): net income per person, population aged 65 or over, foreign population, single-person households and municipality size.
+- **Party results:** % of valid votes. Some parties changed between elections, so *party families* are compared (see the appendix): for example, Sumar 2023 with Frente Amplio + Podemos + Compromís 2026.
+
+::: {.callout-warning collapse="true"}
+## How to read these results
+
+- **These are aggregate data, not individual data.** A party growing more where another party had more votes does not mean that the latter's voters switched to it (the ecological fallacy). It shows *where* changes happened, not *who* made them.
+- **Regression to the mean.** Parties tend to fall more where they were strongest and rise more where they were weakest. Correlations between a party's change and its own 2023 vote should be read with this in mind.
+- **Correlations, not causes.** The variables are related to each other (income, age, municipality size...). The model in section 1.4 considers them all at once for turnout.
+:::
+
+## 1. Turnout
+
+### 1.1 By province
+
+```{r}
+#| label: fig-part-prov
+#| fig-cap: "Turnout (excluding votes from abroad) in 2023 and 2026, sorted by the change."
+#| fig-height: 10
+p <- fig_part_prov()
+desa(p, "01_turnout_province", "Turnout in 2023 and 2026", height = 10)
+p
+```
+
+### 1.2 Where did turnout rise most?
+
+Correlation, within each province, between the profile of each section and the change in turnout. A positive value means that turnout rose more where the value of the variable was higher.
+
+```{r}
+#| label: fig-cor-part
+#| fig-cap: "Within-province correlation (r, weighted by the electorate) between the section profile and the change in turnout 2023-2026. Lines: 95% confidence interval."
+#| fig-height: 5
+p <- fig_cor_part()
+desa(p, "02_correlations_turnout", "Where did turnout rise most?", height = 5.5)
+p
+```
+
+**The strongest relationships:**
+
+```{r}
+#| results: asis
+cc <- top_cor(cor_part, 5)
+frases <- purrr::map2_chr(cc$etiqueta, cc$r, frase_part)
+cat(paste0("- ", toupper(substr(frases, 1, 1)), substr(frases, 2, nchar(frases)), ".", collapse = "\n"))
+```
+
+### 1.3 By quintile and by municipality size
+
+Change in turnout in the sections of each quintile relative to the mean of their province. Q1 is the 20% of sections in the province with the lowest value of the variable and Q5 the 20% with the highest.
+
+```{r}
+#| label: fig-q-part-vot
+#| fig-cap: "Change in turnout relative to the province by 2023 vote. Bars: 95% confidence interval."
+#| fig-height: 4.5
+p <- fig_quintils(q_part_vot)
+desa(p, "03_turnout_vote2023", "Change in turnout by 2023 vote", height = 5)
+p
+```
+
+```{r}
+#| label: fig-q-part-sd
+#| fig-cap: "Change in turnout relative to the province by sociodemographic profile (INE, 2024). Bars: 95% confidence interval."
+#| fig-height: 6
+p <- fig_quintils(q_part_sd, ncol = 2)
+desa(p, "04_turnout_sociodemographics", "Change in turnout by sociodemographic profile", height = 6.5)
+p
+```
+
+```{r}
+#| label: fig-mida-part
+#| fig-cap: "Change in turnout relative to the province by municipality size. Bars: 95% confidence interval."
+#| fig-height: 4
+p <- fig_mida(q_part_mida)
+desa(p, "05_turnout_size", "Change in turnout by municipality size", height = 4.5)
+p
+```
+
+### 1.4 All at once
+
+Many of these variables go together: low-income neighbourhoods are also those where fewer people used to vote. To separate their effects, the following model estimates the change in turnout with all the variables at once (within each province, standardised: each coefficient is the effect of one more standard deviation). It is shown with and without controlling for 2023 turnout.
+
+```{r}
+#| label: fig-coef
+#| fig-cap: "Standardised coefficients of a regression of the change in turnout with province fixed effects (weighted by the electorate). Lines: 95% confidence interval."
+#| fig-height: 5
+p <- fig_coef()
+desa(p, "06_model_turnout", "Change in turnout: effects holding the rest constant", height = 5.5)
+p
+```
+
+- **`r if (conv_domina) "Convergence is the dominant factor." else "2023 turnout."`** One more standard deviation of 2023 turnout is associated with a change of `r fmt_pp(b_conv)`, holding the rest constant. The model explains `r fmt_pct(100 * r2_amb, 0)` of the variation within each province.
+- **Without this control,** the variable with the largest weight is `r minuscula(coef_sense$etiqueta[1])` (`r fmt_num(coef_sense$estimate[1], 2)` pp per standard deviation). **With the control,** it is `r minuscula(coef_amb$etiqueta[1])` (`r fmt_num(coef_amb$estimate[1], 2)`), followed by `r minuscula(coef_amb$etiqueta[2])` (`r fmt_num(coef_amb$estimate[2], 2)`).
+- Variables whose effect changes a lot between the two models act mainly *through* 2023 turnout.
+
+## 2. Results
+
+### 2.1 Overall result
+
+```{r}
+#| label: fig-resultats
+#| fig-cap: "% of valid votes in 2023 and 2026 (excluding votes from abroad). Comparable party families (see the appendix)."
+#| fig-height: 3.5
+p <- fig_resultats()
+desa(p, "07_results", "Results 2023 and 2026", height = 3.8)
+p
+```
+
+SALF (Se Acabó La Fiesta) did not run in 2023: its change is its 2026 result. The space of Sumar has split into Frente Amplio, Podemos and Compromís, which are compared jointly with Sumar 2023.
+
+### 2.2 By province
+
+```{r}
+#| label: fig-heat-prov
+#| fig-cap: "Change in vote share 2023-2026 by province (percentage points). Blue: up; red: down. Scale capped at the 95th percentile."
+#| fig-height: 11
+p <- fig_heat_prov()
+desa(p, "08_change_province", "Change in vote share by province (pp)", height = 11, width = 7)
+p
+```
+
+`r nota_absents`
+
+### 2.3 Where did parties gain and lose ground?
+
+Correlation, within each province, between the change in each party's vote share and the section profile. A positive value (blue) means the party did better (rose more or fell less) where the value of the variable was higher.
+
+```{r}
+#| label: fig-heat-cor
+#| fig-cap: "Within-province correlation (r, weighted by the electorate) between the change in each party's vote share and the section profile."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_heat_cor()
+desa(p, "09_correlations_parties", "Where did parties gain and lose ground?", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0("- ", purrr::map_chr(FAMS, descriu_fam), collapse = "\n"))
+```
+
+### 2.4 Income and municipality size
+
+```{r}
+#| label: fig-fam-renda
+#| fig-cap: "Change in vote share relative to the province by quintile of income per person within each province (Q1: lowest income; Q5: highest). Bars: 95% confidence interval."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_renda, "Income quintile")
+desa(p, "10_parties_income", "Change in vote share by income", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| label: fig-fam-mida
+#| fig-cap: "Change in vote share relative to the province by municipality size (from under 1,000 to over 500,000 inhabitants)."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_mida()
+desa(p, "11_parties_size", "Change in vote share by municipality size", height = 3.8, width = 10.5)
+p
+```
+
+### 2.5 Who benefited from the higher turnout?
+
+Change in each party's vote share by quintile of the rise in turnout within each province. If a party does better in the sections where turnout rose most (Q5), the mobilisation favoured it.
+
+```{r}
+#| label: fig-fam-mob
+#| fig-cap: "Change in vote share relative to the province by quintile of change in turnout (Q1: smallest rise; Q5: largest). Bars: 95% confidence interval."
+#| fig-height: 3.5
+#| fig-width: 10
+p <- fig_fam_quintil(q_fam_part, "Quintile of the rise in turnout")
+desa(p, "12_parties_mobilisation", "Change in vote share by rise in turnout", height = 3.8, width = 10.5)
+p
+```
+
+```{r}
+#| results: asis
+cat(paste0(
+  "- **", nom_fam(cor_mob$familia), "**: ", fr(cor_mob$r), ".",
+  collapse = "\n"
+))
+```
+
+Positive correlations mean that the party did better where turnout rose more; negative ones, that it did worse. Because of the ecological fallacy, this does not prove that the new voters voted for it, but it does show that the mobilisation was concentrated in areas where it grew.
+
+```{r}
+#| child: "_transferencies.qmd"
+```
+
+## Appendix: party families
+
+```{r}
+#| label: tbl-families
+#| tbl-cap: "Correspondence of candidacies between 2023 and 2026 (editable in data/reference/families_partits.csv)."
+taula_families("nota_en") |>
+  rename(Family = familia, Notes = nota) |>
+  knitr::kable()
+```

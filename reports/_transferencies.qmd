@@ -7,7 +7,7 @@
 #   · generals 2023 -> 2026: tslphom amb a priori del CIS
 #   · autonòmica -> generals 2026 (comunitats): tslphom (el CIS no pregunta pel
 #     vot autonòmic)
-# Textos en català, valencià o castellà (txt()).
+# Textos en català, valencià, castellà o anglès (txt()).
 
 res_transf <- read_processed("transferencies")$resultat
 Z_TRANSF <- 1.96
@@ -22,22 +22,22 @@ res_aut <- Filter(\(r) identical(r$ambit, AMBIT), res_transf)
 hi_ha_aut <- !ES_ESPANYA && length(res_aut) > 0
 
 FIXES_TRANSF <- c(
-  otros = txt("Altres, blanc i nul", "Otros, blanco y nulo"),
-  abst = txt("Abstenció", "Abstención"),
-  nous = txt("Nous votants (18 anys)", "Nuevos votantes (18 años)"),
-  NET_ENTRIES = txt("Altres altes al cens (net)", "Otras altas en el censo (neto)"),
-  NET_EXITS = txt("Baixes del cens (net)", "Bajas del censo (neto)"),
-  nacionalistes = txt("Nacionalistes i regionalistes", "Nacionalistas y regionalistas")
+  otros = txt("Altres, blanc i nul", "Otros, blanco y nulo", en = "Other, blank and null"),
+  abst = txt("Abstenció", "Abstención", en = "Abstention"),
+  nous = txt("Nous votants (18 anys)", "Nuevos votantes (18 años)", en = "New voters (turned 18)"),
+  NET_ENTRIES = txt("Altres altes al cens (net)", "Otras altas en el censo (neto)", en = "Other additions to the roll (net)"),
+  NET_EXITS = txt("Baixes del cens (net)", "Bajas del censo (neto)", en = "Removals from the roll (net)"),
+  nacionalistes = txt("Nacionalistes i regionalistes", "Nacionalistas y regionalistas", en = "Nationalist and regionalist parties")
 )
 noms_transf <- function(x) unname(ifelse(x %in% names(FIXES_TRANSF), FIXES_TRANSF[x], nom_fam(x)))
 # Dins d'una frase ("ha anat sobretot a l'abstenció")
 noms_frase <- function(x) {
   frase <- c(
-    otros = txt("altres partits, blanc i nul", "otros partidos, blanco y nulo"),
-    abst = txt("l'abstenció", "la abstención"),
-    nous = txt("nous votants", "nuevos votantes"),
-    NET_ENTRIES = txt("altres altes al cens", "otras altas en el censo"),
-    nacionalistes = txt("partits nacionalistes i regionalistes", "partidos nacionalistas y regionalistas")
+    otros = txt("altres partits, blanc i nul", "otros partidos, blanco y nulo", en = "other parties, blank and null"),
+    abst = txt("l'abstenció", "la abstención", en = "abstention"),
+    nous = txt("nous votants", "nuevos votantes", en = "new voters"),
+    NET_ENTRIES = txt("altres altes al cens", "otras altas en el censo", en = "other additions to the roll"),
+    nacionalistes = txt("partits nacionalistes i regionalistes", "partidos nacionalistas y regionalistas", en = "nationalist and regionalist parties")
   )
   unname(ifelse(x %in% names(frase), frase[x], nom_fam(x)))
 }
@@ -54,11 +54,13 @@ dades_transf <- function(comparacio, metode) {
 }
 font_transf <- txt(
   "Font: Ministeri de l'Interior; governs autonòmics; INE; CIS (estudi 3584). Estimació amb lphom (tslphom). * Dins del soroll. Elaboració pròpia.",
-  "Fuente: Ministerio del Interior; gobiernos autonómicos; INE; CIS (estudio 3584). Estimación con lphom (tslphom). * Dentro del ruido. Elaboración propia."
+  "Fuente: Ministerio del Interior; gobiernos autonómicos; INE; CIS (estudio 3584). Estimación con lphom (tslphom). * Dentro del ruido. Elaboración propia.",
+  en = "Source: Ministry of the Interior; regional governments; INE; CIS (study 3584). Estimated with lphom (tslphom). * Within the noise. Author's calculations."
 )
 grafics_transf <- function(d, nom, origen, desti) {
   alt <- 1.2 + 0.36 * nrow(d$m)
-  titols <- c(fila = txt("On va el vot", "Adónde va el voto"), columna = txt("D'on ve el vot", "De dónde viene el voto"))
+  titols <- c(fila = txt("On va el vot", "Adónde va el voto", en = "Where the vote went"),
+              columna = txt("D'on ve el vot", "De dónde viene el voto", en = "Where the vote came from"))
   gs <- lapply(c("fila", "columna"), \(per) {
     se <- if (per == "fila") d$se_f else d$se_c
     p <- fig_transferencies(d$m, se, noms_transf, per, origen, desti, Z_TRANSF)
@@ -87,7 +89,7 @@ llista_pct <- function(v, se) {
   v <- v[v >= 1]
   if (length(v) == 0) return(NULL)
   marca <- ifelse(v < Z_TRANSF * se[names(v)], "*", "")
-  llista(paste0(noms_frase(names(v)), " (", fmt_num(v, 0), " %", marca, ")"))
+  llista(paste0(noms_frase(names(v)), " (", fmt_pct(v, 0), marca, ")"))
 }
 # On va el vot de cada partit d'origen (i dels nous votants, si hi ha a priori:
 # sense, la seva abstenció surt gairebé a zero perquè les dades no la
@@ -103,16 +105,21 @@ comentari_files <- function(d, quan, amb_nous = TRUE) {
     if (j == "nous") {
       return(paste0("**", noms_transf(j), "**: ",
         txt(paste0("el ", fmt_num(fila[["abst"]], 0), " % no ha votat"),
-            paste0("el ", fmt_num(fila[["abst"]], 0), " % no ha votado")),
+            paste0("el ", fmt_num(fila[["abst"]], 0), " % no ha votado"),
+            en = paste0(fmt_pct(fila[["abst"]], 0), " did not vote")),
         if (!is.null(resta)) txt(paste0("; els altres han votat sobretot: ", resta),
-                                 paste0("; los demás han votado sobre todo: ", resta)), "."))
+                                 paste0("; los demás han votado sobre todo: ", resta),
+                                 en = paste0("; the rest voted mainly for: ", resta)), "."))
     }
     inici <- if (is.na(queda)) {
-      txt("no es presenta el 2026; el seu vot ha anat sobretot a: ", "no se presenta en 2026; su voto ha ido sobre todo a: ")
+      txt("no es presenta el 2026; el seu vot ha anat sobretot a: ", "no se presenta en 2026; su voto ha ido sobre todo a: ",
+          en = "does not run in 2026; its vote went mainly to: ")
     } else {
       paste0(txt(paste0("el ", fmt_num(queda, 0), " % l'ha tornat a votar"),
-                 paste0("el ", fmt_num(queda, 0), " % lo ha vuelto a votar")),
-             if (!is.null(resta)) txt("; la resta ha anat sobretot a: ", "; el resto ha ido sobre todo a: "))
+                 paste0("el ", fmt_num(queda, 0), " % lo ha vuelto a votar"),
+                 en = paste0(fmt_pct(queda, 0), " voted for it again")),
+             if (!is.null(resta)) txt("; la resta ha anat sobretot a: ", "; el resto ha ido sobre todo a: ",
+                                      en = "; the rest went mainly to: "))
     }
     paste0("**", noms_transf(j), " ", quan, "**: ", inici, if (!is.null(resta)) resta, ".")
   }, character(1))
@@ -127,25 +134,31 @@ comentari_columnes <- function(d) {
     altres <- sort(columna[names(columna) != k], decreasing = TRUE)[1:3]
     resta <- llista_pct(altres, d$se_c[, k])
     inici <- if (is.na(propi)) {
-      txt("no es presentava abans; el seu vot ve sobretot de: ", "no se presentaba antes; su voto viene sobre todo de: ")
+      txt("no es presentava abans; el seu vot ve sobretot de: ", "no se presentaba antes; su voto viene sobre todo de: ",
+          en = "did not run before; its vote came mainly from: ")
     } else {
       paste0(txt(paste0("el ", fmt_num(propi, 0), " % ja l'havia votat"),
-                 paste0("el ", fmt_num(propi, 0), " % ya lo había votado")),
-             if (!is.null(resta)) txt("; la resta ve sobretot de: ", "; el resto viene sobre todo de: "))
+                 paste0("el ", fmt_num(propi, 0), " % ya lo había votado"),
+                 en = paste0(fmt_pct(propi, 0), " had already voted for it")),
+             if (!is.null(resta)) txt("; la resta ve sobretot de: ", "; el resto viene sobre todo de: ",
+                                      en = "; the rest came mainly from: "))
     }
     paste0("**", noms_transf(k), " 2026**: ", inici, if (!is.null(resta)) resta, ".")
   }, character(1))
 }
 nota_transf <- txt(
   "*Percentatges sobre el vot de cada opció d'origen (on va el vot) o de cada partit de 2026 (d'on ve). Entre parèntesis, milers d'electors. Asterisc: dins del soroll (l'interval del 95 % inclou el zero).*",
-  "*Porcentajes sobre el voto de cada opción de origen (adónde va el voto) o de cada partido de 2026 (de dónde viene). Entre paréntesis, miles de electores. Asterisco: dentro del ruido (el intervalo del 95 % incluye el cero).*"
+  "*Porcentajes sobre el voto de cada opción de origen (adónde va el voto) o de cada partido de 2026 (de dónde viene). Entre paréntesis, miles de electores. Asterisco: dentro del ruido (el intervalo del 95 % incluye el cero).*",
+  en = "*Percentages of the vote of each origin option (where the vote went) or of each 2026 party (where it came from). In brackets, thousands of voters. Asterisk: within the noise (the 95% interval includes zero).*"
 )
 
 d_gen <- dades_transf("g23_g26", "tslphom_prior")
-g_gen <- grafics_transf(d_gen, "g23_g26", txt("Vot 2023", "Voto 2023"), txt("Vot 2026", "Voto 2026"))
+g_gen <- grafics_transf(d_gen, "g23_g26", txt("Vot 2023", "Voto 2023", en = "Vote 2023"),
+                        txt("Vot 2026", "Voto 2026", en = "Vote 2026"))
 if (hi_ha_aut) {
   d_aut <- dades_transf("aut_g26", "tslphom")
-  g_aut <- grafics_transf(d_aut, "aut_g26", paste(txt("Vot", "Voto"), AUT$nom), txt("Vot 2026", "Voto 2026"))
+  g_aut <- grafics_transf(d_aut, "aut_g26", paste(txt("Vot", "Voto", en = "Vote"), AUT$nom),
+                          txt("Vot 2026", "Voto 2026", en = "Vote 2026"))
 }
 frase_aut <- if (hi_ha_aut) {
   txt(paste0(", i entre les autonòmiques (", AUT$nom, ") i les generals de 2026"),
@@ -153,23 +166,25 @@ frase_aut <- if (hi_ha_aut) {
 } else ""
 ```
 
-## `r SEC_TRANSF`. `r txt("Transferències de vot", "Transferencias de voto")`
+## `r SEC_TRANSF`. `r txt("Transferències de vot", "Transferencias de voto", en = "Vote transfers")`
 
-`r txt("Aquesta secció estima com s'han mogut els electors entre les generals de 2023 i les de 2026", "Esta sección estima cómo se han movido los electores entre las generales de 2023 y las de 2026")``r frase_aut`. `r txt("Les matrius s'han calculat amb inferència ecològica (algorisme tslphom del paquet lphom de R): a partir dels resultats de cada secció censal, busquen les transferències de vot que millor expliquen els canvis observats entre una elecció i l'altra. S'estimen dins de grups de seccions de perfil electoral semblant de cada província, tenen en compte els joves que han fet 18 anys entre les dues eleccions i, per a les generals, incorporen com a informació inicial l'enquesta preelectoral del CIS (record de vot de 2023 i intenció de vot), ajustada als resultats reals.", "Las matrices se han calculado con inferencia ecológica (algoritmo tslphom del paquete lphom de R): a partir de los resultados de cada sección censal, buscan las transferencias de voto que mejor explican los cambios observados entre una elección y otra. Se estiman dentro de grupos de secciones de perfil electoral parecido de cada provincia, tienen en cuenta a los jóvenes que han cumplido 18 años entre las dos elecciones y, para las generales, incorporan como información inicial la encuesta preelectoral del CIS (recuerdo de voto de 2023 e intención de voto), ajustada a los resultados reales.")` `r if (hi_ha_aut) txt("Per a les autonòmiques no hi ha aquesta informació, perquè l'enquesta no pregunta pel vot autonòmic.", "Para las autonómicas no hay esta información, porque la encuesta no pregunta por el voto autonómico.") else ""`
+`r txt("Aquesta secció estima com s'han mogut els electors entre les generals de 2023 i les de 2026", "Esta sección estima cómo se han movido los electores entre las generales de 2023 y las de 2026", en = "This section estimates how voters moved between the 2023 and the 2026 general elections")``r frase_aut`. `r txt("Les matrius s'han calculat amb inferència ecològica (algorisme tslphom del paquet lphom de R): a partir dels resultats de cada secció censal, busquen les transferències de vot que millor expliquen els canvis observats entre una elecció i l'altra. S'estimen dins de grups de seccions de perfil electoral semblant de cada província, tenen en compte els joves que han fet 18 anys entre les dues eleccions i, per a les generals, incorporen com a informació inicial l'enquesta preelectoral del CIS (record de vot de 2023 i intenció de vot), ajustada als resultats reals.", "Las matrices se han calculado con inferencia ecológica (algoritmo tslphom del paquete lphom de R): a partir de los resultados de cada sección censal, buscan las transferencias de voto que mejor explican los cambios observados entre una elección y otra. Se estiman dentro de grupos de secciones de perfil electoral parecido de cada provincia, tienen en cuenta a los jóvenes que han cumplido 18 años entre las dos elecciones y, para las generales, incorporan como información inicial la encuesta preelectoral del CIS (recuerdo de voto de 2023 e intención de voto), ajustada a los resultados reales.", en = "The matrices were calculated by ecological inference (the tslphom algorithm in the R package lphom): starting from the results of each census section, they find the vote transfers that best explain the changes observed between one election and the next. They are estimated within groups of sections with a similar electoral profile in each province, take into account the young people who turned 18 between the two elections and, for the general elections, use the pre-election survey of the CIS (recalled 2023 vote and voting intention), adjusted to the actual results, as starting information.")` `r if (hi_ha_aut) txt("Per a les autonòmiques no hi ha aquesta informació, perquè l'enquesta no pregunta pel vot autonòmic.", "Para las autonómicas no hay esta información, porque la encuesta no pregunta por el voto autonómico.") else ""`
 
 ::: {.callout-warning appearance="simple"}
-`r txt("**És una aproximació estadística.** Les matrius mostren les transferències més probables donats els resultats de les seccions, no un recompte de vots individuals, i depenen de supòsits sobre el comportament dels electors. Les transferències petites són poc fiables: un asterisc (\\*) marca les que no es distingeixen de zero. L'abstenció dels nous votants no es pot deduir bé d'aquestes dades.", "**Es una aproximación estadística.** Las matrices muestran las transferencias más probables dados los resultados de las secciones, no un recuento de votos individuales, y dependen de supuestos sobre el comportamiento de los electores. Las transferencias pequeñas son poco fiables: un asterisco (\\*) marca las que no se distinguen de cero. La abstención de los nuevos votantes no se puede deducir bien de estos datos.")`
+`r txt("**És una aproximació estadística.** Les matrius mostren les transferències més probables donats els resultats de les seccions, no un recompte de vots individuals, i depenen de supòsits sobre el comportament dels electors. Les transferències petites són poc fiables: un asterisc (\\*) marca les que no es distingeixen de zero. L'abstenció dels nous votants no es pot deduir bé d'aquestes dades.", "**Es una aproximación estadística.** Las matrices muestran las transferencias más probables dados los resultados de las secciones, no un recuento de votos individuales, y dependen de supuestos sobre el comportamiento de los electores. Las transferencias pequeñas son poco fiables: un asterisco (\\*) marca las que no se distinguen de cero. La abstención de los nuevos votantes no se puede deducir bien de estos datos.", en = "**This is a statistical approximation.** The matrices show the most likely transfers given the results of the sections, not a count of individual votes, and they depend on assumptions about how voters behave. Small transfers are unreliable: an asterisk (\\*) marks those that cannot be distinguished from zero. The abstention of new voters cannot be reliably inferred from these data.")`
 :::
 
-### `r SEC_TRANSF`.1 `r txt("Generals 2023 → generals 2026", "Generales 2023 → generales 2026")`
+### `r SEC_TRANSF`.1 `r txt("Generals 2023 → generals 2026", "Generales 2023 → generales 2026", en = "2023 general election → 2026 general election")`
 
 ```{r}
 #| results: asis
 pestanyes_transf(g_gen)
 cat(nota_transf, "\n\n")
-cat("**", txt("On va el vot de cada partit de 2023", "Adónde va el voto de cada partido de 2023"), "**\n\n", sep = "")
+cat("**", txt("On va el vot de cada partit de 2023", "Adónde va el voto de cada partido de 2023",
+              en = "Where each 2023 party's vote went"), "**\n\n", sep = "")
 cat(paste0("- ", comentari_files(d_gen, "2023")), sep = "\n")
-cat("\n\n**", txt("D'on ve el vot de cada partit de 2026", "De dónde viene el voto de cada partido de 2026"), "**\n\n", sep = "")
+cat("\n\n**", txt("D'on ve el vot de cada partit de 2026", "De dónde viene el voto de cada partido de 2026",
+                  en = "Where each 2026 party's vote came from"), "**\n\n", sep = "")
 cat(paste0("- ", comentari_columnes(d_gen)), sep = "\n")
 cat("\n\n")
 ```
